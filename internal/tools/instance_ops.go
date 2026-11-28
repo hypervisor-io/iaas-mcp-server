@@ -27,7 +27,7 @@ type InstanceIDInput struct {
 type InstanceDeployInput struct {
 	ID       string   `json:"id" jsonschema:"UUID of the instance"`
 	ImageID  string   `json:"image_id" jsonschema:"UUID of the OS image to deploy"`
-	Hostname string   `json:"hostname,omitempty" jsonschema:"optional hostname"`
+	Hostname string   `json:"hostname,omitempty" jsonschema:"optional hostname, a host name (RFC 1123, no underscore): refused with 422 invalid_hostname otherwise"`
 	Timezone string   `json:"timezone,omitempty" jsonschema:"optional IANA timezone"`
 	SSHKeys  []string `json:"ssh_keys,omitempty" jsonschema:"optional SSH key UUIDs"`
 }
@@ -35,7 +35,7 @@ type InstanceDeployInput struct {
 type InstanceSelfDeployInput struct {
 	ID       string `json:"id" jsonschema:"UUID of the self-provisioned instance"`
 	ImageID  string `json:"image_id" jsonschema:"UUID of the OS image"`
-	Hostname string `json:"hostname" jsonschema:"hostname for the rebuilt instance"`
+	Hostname string `json:"hostname" jsonschema:"hostname for the rebuilt instance, a host name (RFC 1123, no underscore): refused with 422 invalid_hostname otherwise"`
 }
 
 type CreateInstanceBackupInput struct {
@@ -286,7 +286,7 @@ func instanceRescue(ctx context.Context, cl *client.Client, in InstanceRescueInp
 }
 
 func registerInstanceOpsTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.instance.deploy", Description: "Deploy (or redeploy) an OS image onto an instance and wait until deployed."}, deployInstanceTool)
+	Register(s, deps, Spec{Name: "user.instance.deploy", Description: "Deploy (or redeploy) an OS image onto an instance and wait until deployed. Refused with 409 delete_state while the instance is being deleted or its delete failed (use user.instance.delete instead)."}, deployInstanceTool)
 	Register(s, deps, Spec{Name: "user.instance.self_deploy", Description: "Rebuild a self-provisioned instance from an image and wait until deployed."}, selfDeployInstance)
 	Register(s, deps, Spec{Name: "user.instance.deploy_images", Description: "List the OS images available to deploy on an instance (grouped by distro)."}, instanceDeployImages)
 
