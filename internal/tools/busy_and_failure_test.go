@@ -154,8 +154,12 @@ func TestAdminEmailLog_StatusFilterAndNewFields(t *testing.T) {
 	if len(gotStatus) != 2 || gotStatus[0] != "failed" || gotStatus[1] != "" {
 		t.Errorf("status sent = %q", gotStatus)
 	}
+	res = callTool(t, cs, "admin.system.email_log", map[string]any{"status": "skipped"})
+	if res.IsError || len(gotStatus) != 3 || gotStatus[2] != "skipped" {
+		t.Errorf("skipped filter: error=%v sent=%q", res.IsError, gotStatus)
+	}
 	res = callTool(t, cs, "admin.system.email_log", map[string]any{"status": "bounced"})
-	if !res.IsError || !strings.Contains(resultText(t, res), `status must be "failed" or "sent"`) || len(gotStatus) != 2 {
+	if !res.IsError || !strings.Contains(resultText(t, res), `status must be "failed", "sent" or "skipped"`) || len(gotStatus) != 3 {
 		t.Errorf("invalid status: %q (requests %d)", resultText(t, res), len(gotStatus))
 	}
 }
