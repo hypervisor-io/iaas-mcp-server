@@ -26,7 +26,7 @@ const failureNote = " A failed task carries a short plain message and a typed fa
 
 // EmailLogInput is the input of admin.system.email_log.
 type EmailLogInput struct {
-	Status string `json:"status,omitempty" jsonschema:"optional delivery status filter: failed or sent (omit for every row)"`
+	Status string `json:"status,omitempty" jsonschema:"optional delivery status filter: failed, sent or skipped (omit for every row)"`
 }
 
 // AdminRdnsProcessInput approves or rejects a pending reverse-DNS request. This
@@ -93,11 +93,11 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetAdminLogs(ctx))
 		})
-	Register(s, deps, Spec{Name: "admin.system.email_log", Description: "List the outgoing email log (admin). Optional status filter: failed or sent. Every row carries status (sent for rows written before the field existed) and error (null for sent rows, a cleaned one-line transport error for failed rows); mailer is the mailer name only. A failed row has an empty html_body and user_id may be empty or null (the recipient is not a panel user). Fetches all pages: filter by status to keep the answer small.", Admin: true},
+	Register(s, deps, Spec{Name: "admin.system.email_log", Description: "List the outgoing email log (admin). Optional status filter: failed, sent or skipped. Every row carries status (sent for rows written before the field existed; skipped for a client mail held back by the panel's Client emails switch) and error (null for sent rows, a cleaned one-line transport error for failed rows, the switch reason for skipped rows); mailer is the mailer name only. A failed or skipped row has an empty html_body and user_id may be empty or null (the recipient is not a panel user). Fetches all pages: filter by status to keep the answer small.", Admin: true},
 		func(ctx context.Context, cl *client.Client, in EmailLogInput) (AdminListResult, error) {
 			status := strings.TrimSpace(in.Status)
-			if status != "" && status != "failed" && status != "sent" {
-				return AdminListResult{}, fmt.Errorf("status must be \"failed\" or \"sent\", got %q", in.Status)
+			if status != "" && status != "failed" && status != "sent" && status != "skipped" {
+				return AdminListResult{}, fmt.Errorf("status must be \"failed\", \"sent\" or \"skipped\", got %q", in.Status)
 			}
 			return adminList(cl.AdminGetEmailLogByStatus(ctx, status))
 		})
