@@ -31,7 +31,8 @@ type CreateInstanceInput struct {
 	Hostname    string   `json:"hostname,omitempty" jsonschema:"optional hostname, a host name (RFC 1123): letters, digits and hyphens, dots between parts, each part 1-63 characters without a hyphen at either end, 253 in all; an underscore or other character is refused with 422 invalid_hostname"`
 	SSHKeys     []string `json:"ssh_keys,omitempty" jsonschema:"optional list of SSH key UUIDs to install"`
 	Timezone    string   `json:"timezone,omitempty" jsonschema:"optional IANA timezone, e.g. Europe/London"`
-	Cloudcfg    string   `json:"cloudcfg,omitempty" jsonschema:"optional cloud-init user-data (YAML or JSON), for example starting with #cloud-config; not a script. runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. A wrong document is refused with 422 invalid_cloud_config naming the key or line"`
+	Idempotent
+	Cloudcfg string `json:"cloudcfg,omitempty" jsonschema:"optional cloud-init user-data (YAML or JSON), for example starting with #cloud-config; not a script. runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. A wrong document is refused with 422 invalid_cloud_config naming the key or line"`
 }
 
 // GetInstanceInput identifies one instance.
@@ -87,7 +88,10 @@ func createInstance(ctx context.Context, cl *client.Client, in CreateInstanceInp
 		phase1["hostname"] = in.Hostname
 	}
 
-	created, err := cl.CreateCSInstance(ctx, phase1)
+	// 3397-CREATE-IDEM: the create carries an Idempotency-Key (the caller's
+	// idempotency_key, else a fresh one per tool call) so a retried call is
+	// replayed by the platform instead of creating a second, billed instance.
+	created, err := cl.CreateCSInstanceWithKey(ctx, phase1, IdempotencyKeyFromContext(ctx))
 	if err != nil {
 		return InstanceResult{}, err
 	}
