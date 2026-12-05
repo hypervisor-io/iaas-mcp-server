@@ -30,7 +30,7 @@ type InstanceDeployInput struct {
 	Hostname string   `json:"hostname,omitempty" jsonschema:"optional hostname, a host name (RFC 1123, no underscore): refused with 422 invalid_hostname otherwise"`
 	Timezone string   `json:"timezone,omitempty" jsonschema:"optional IANA timezone"`
 	SSHKeys  []string `json:"ssh_keys,omitempty" jsonschema:"optional SSH key UUIDs"`
-	Firmware string   `json:"firmware,omitempty" jsonschema:"optional firmware, bios or uefi; omitted keeps the instance's own. An image whose boot_mode cannot start it is refused with 422 firmware_unsupported_by_image"`
+	Firmware string   `json:"firmware,omitempty" jsonschema:"optional firmware, bios or uefi; omitted keeps the instance's own (an image that starts with one firmware only decides then). A choice the image's boot_mode cannot start is refused with 422 firmware_unsupported_by_image"`
 }
 
 type InstanceSelfDeployInput struct {
