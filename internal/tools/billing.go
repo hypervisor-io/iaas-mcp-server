@@ -27,7 +27,7 @@ type BillingInvoiceGetInput struct {
 }
 
 func registerBillingTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.billing.account", Description: "Get the billing mode of the account (prepaid or postpaid) with credit balance, credit limit, exposure, headroom under the limit, billing state, open invoices and the next invoice date. Limit, exposure, headroom and next invoice date are null for a prepaid account."},
+	Register(s, deps, Spec{Name: "user.billing.account", Description: "Get the billing mode of the account (prepaid or postpaid) with credit balance, held credit (applied to invoices after tax), credit limit, exposure, headroom under the limit, billing state, open invoices and the next invoice date. Limit, exposure, headroom and next invoice date are null for a prepaid account."},
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (ObjectResult, error) {
 			return objectResult(cl.GetBillingAccount(ctx))
 		})
