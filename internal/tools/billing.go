@@ -39,11 +39,11 @@ func registerBillingTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (ItemsResult, error) {
 			return itemsResult(cl.ListPaymentMethods(ctx))
 		})
-	Register(s, deps, Spec{Name: "user.billing.invoice_list", Description: "List the tax invoices and credit notes of the account, newest first. Amounts are integer minor units of the invoice currency; amount_due_minor is what is still owed."},
+	Register(s, deps, Spec{Name: "user.billing.invoice_list", Description: "List the tax invoices and credit notes of the account, newest first. Amounts are integer minor units of the invoice currency; amount_due_minor is what is still owed. billed_externally marks an invoice that an external billing platform collects."},
 		func(ctx context.Context, cl *client.Client, in BillingInvoiceListInput) (ItemsResult, error) {
 			return itemsResult(cl.ListInvoices(ctx, in.Status, in.Source))
 		})
-	Register(s, deps, Spec{Name: "user.billing.invoice_get", Description: "Get one invoice or credit note with its lines, tax breakdown and the payments applied to it."},
+	Register(s, deps, Spec{Name: "user.billing.invoice_get", Description: "Get one invoice or credit note with its lines, tax breakdown and the payments applied to it. billed_externally, external_number, external_url and external_status are set when an external billing platform numbers and collects the invoice; such an invoice cannot be paid through the panel."},
 		func(ctx context.Context, cl *client.Client, in BillingInvoiceGetInput) (ObjectResult, error) {
 			return objectResult(cl.GetInvoice(ctx, in.ID))
 		})
