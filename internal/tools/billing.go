@@ -27,7 +27,7 @@ type BillingInvoiceGetInput struct {
 }
 
 func registerBillingTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.billing.account", Description: "Get the billing mode of the account (prepaid or postpaid) with credit balance, held credit (applied to invoices after tax), credit limit, exposure, headroom under the limit, billing state, open invoices and the next invoice date. A postpaid account also gets a dunning object: overdue invoices, whether new services are paused, the suspension reason (overdue_invoice or credit_limit), the share of the credit limit in use and the approved termination date. Limit, exposure, headroom, next invoice date and dunning are null for a prepaid account."},
+	Register(s, deps, Spec{Name: "user.billing.account", Description: "Get the billing mode of the account (prepaid or postpaid) and its channel (panel when this platform issues and collects invoices, external when an external billing system does) with credit balance, held credit (applied to invoices after tax), credit limit, exposure, headroom under the limit, billing state, open invoices and the next invoice date. A postpaid account also gets a dunning object: overdue invoices, whether new services are paused, the suspension reason (overdue_invoice or credit_limit), the share of the credit limit in use and the approved termination date. Limit, exposure, headroom, next invoice date and dunning are null for a prepaid account."},
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (ObjectResult, error) {
 			return objectResult(cl.GetBillingAccount(ctx))
 		})
