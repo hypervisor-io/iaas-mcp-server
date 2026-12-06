@@ -35,6 +35,10 @@ func registerBillingTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (ObjectResult, error) {
 			return objectResult(cl.GetBillingUsage(ctx))
 		})
+	Register(s, deps, Spec{Name: "user.billing.payment_methods", Description: "List the saved payment methods (cards) of the account: brand, last four digits, expiry, status and which one is the default, used for automatic charges of postpaid invoices. Never returns a token. Adding, removing or choosing a method is done in the panel."},
+		func(ctx context.Context, cl *client.Client, _ EmptyInput) (ItemsResult, error) {
+			return itemsResult(cl.ListPaymentMethods(ctx))
+		})
 	Register(s, deps, Spec{Name: "user.billing.invoice_list", Description: "List the tax invoices and credit notes of the account, newest first. Amounts are integer minor units of the invoice currency; amount_due_minor is what is still owed."},
 		func(ctx context.Context, cl *client.Client, in BillingInvoiceListInput) (ItemsResult, error) {
 			return itemsResult(cl.ListInvoices(ctx, in.Status, in.Source))

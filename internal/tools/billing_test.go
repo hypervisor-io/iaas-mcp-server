@@ -47,3 +47,16 @@ func TestBillingTools_ReadAccountUsageAndInvoices(t *testing.T) {
 		t.Errorf("get = %+v", one.Object)
 	}
 }
+
+func TestBillingTools_ListPaymentMethods(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /billing/payment-methods", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": []any{map[string]any{"id": "m1", "last4": "4242", "is_default": true}}})
+	})
+	cs := connectSession(t, mux)
+	var list tools.ItemsResult
+	unmarshalResult(t, callTool(t, cs, "user.billing.payment_methods", map[string]any{}), &list)
+	if len(list.Items) != 1 || list.Items[0]["last4"] != "4242" {
+		t.Errorf("list = %+v", list.Items)
+	}
+}
