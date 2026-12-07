@@ -200,6 +200,10 @@ func mapToolError(spec Spec, err error) error {
 	return mapped
 }
 
+// reasonAccountLocked is the typed API refusal of an account on hold after a
+// gateway chargeback (HTTP 403, or 422 on a billed create).
+const reasonAccountLocked = "account_locked"
+
 // MapError converts a client *APIError into a tool-facing error carrying the
 // hints spec 17 requires. The client's APIError.Error() already appends the
 // IP-lock/scope hint for 401/403 and formats 422 field errors, so MapError
@@ -213,6 +217,11 @@ func MapError(err error) error {
 	var apiErr *client.APIError
 	if !errors.As(err, &apiErr) {
 		return err
+	}
+	// An account on hold (chargeback lock): 403 on any user call, 422 on a billed
+	// create. Never retryable; only a platform administrator lifts it.
+	if apiErr.Reason == reasonAccountLocked && (apiErr.Status == 401 || apiErr.Status == 403 || apiErr.Status == 422) {
+		return fmt.Errorf("account on hold (account_locked): do NOT retry this or any other call, it will keep failing and nothing was created or changed. Stop and tell the user their account is on hold and that they must open a support ticket: %w", err)
 	}
 	switch apiErr.Status {
 	case 404:

@@ -13,6 +13,25 @@ import (
 // White-box tests for the framework's cross-cutting helpers that the black-box
 // tool tests exercise only indirectly.
 
+func TestMapError_AccountLocked(t *testing.T) {
+	for _, status := range []int{403, 422} {
+		err := MapError(&client.APIError{Status: status, Reason: "account_locked", Message: "Your account is on hold, open a support ticket."})
+		got := err.Error()
+		for _, want := range []string{"account on hold (account_locked)", "do NOT retry", "open a support ticket"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("status %d: %q lacks %q", status, got, want)
+			}
+		}
+		if strings.HasPrefix(got, "access denied:") || strings.HasPrefix(got, "validation failed:") {
+			t.Errorf("status %d: generic prefix used: %q", status, got)
+		}
+	}
+	// A 403 without the reason keeps the generic mapping.
+	if got := MapError(&client.APIError{Status: 403, Message: "x"}).Error(); !strings.HasPrefix(got, "access denied:") {
+		t.Errorf("generic 403 changed: %q", got)
+	}
+}
+
 func TestMapError_ByStatus(t *testing.T) {
 	cases := []struct {
 		name       string
