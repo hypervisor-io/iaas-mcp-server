@@ -130,3 +130,46 @@ func TestInstanceDeploy_RefusedForDeleteState(t *testing.T) {
 		t.Fatalf("error=%v msg=%q", res.IsError, msg)
 	}
 }
+
+func TestInstanceDeleteFlow_503DispatchUnconfirmedIsAcceptedSentOnce(t *testing.T) {
+	p := &deleteFlowPanel{onDelete: func(_ int32, w http.ResponseWriter) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"success": false, "reason": "delete_dispatch_unconfirmed", "message": "The delete may already be running."})
+	}, show: func(n int32) (int, map[string]any) {
+		if n < 2 {
+			return 200, map[string]any{"id": "inst-1", "delete_state": "deleting"}
+		}
+		return 404, map[string]any{}
+	}}
+	cs := connectSession(t, p.handler())
+	res := callTool(t, cs, "user.instance.delete", map[string]any{"id": "inst-1", "confirm": true})
+	var out tools.DeleteResult
+	unmarshalResult(t, res, &out)
+	if !out.Deleted || p.deletes.Load() != 1 {
+		t.Fatalf("out=%+v deletes=%d; want one DELETE then polled to gone", out, p.deletes.Load())
+	}
+}
+
+func TestInstanceDeleteFlow_TypedRefusalsAreErrorsSentOnce(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		reason string
+	}{
+		{409, "delete_refused"}, {409, "instance_protected"}, {409, "instance_migrating"}, {502, "node_refused"}, {503, "node_unavailable"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			p := &deleteFlowPanel{onDelete: func(_ int32, w http.ResponseWriter) {
+				writeJSON(w, tc.status, map[string]any{"success": false, "reason": tc.reason, "message": "Refused by the panel."})
+			}, show: func(int32) (int, map[string]any) {
+				return 200, map[string]any{"id": "inst-1", "delete_state": "deleting"}
+			}}
+			cs := connectSession(t, p.handler())
+			res := callTool(t, cs, "user.instance.delete", map[string]any{"id": "inst-1", "confirm": true})
+			if !res.IsError || !strings.Contains(resultText(t, res), tc.reason) {
+				t.Fatalf("want error naming %s, got %q", tc.reason, resultText(t, res))
+			}
+			if p.deletes.Load() != 1 || p.shows.Load() != 0 {
+				t.Errorf("deletes=%d shows=%d; want one DELETE and no polling", p.deletes.Load(), p.shows.Load())
+			}
+		})
+	}
+}
