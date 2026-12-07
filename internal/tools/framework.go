@@ -263,6 +263,10 @@ func MapError(err error) error {
 		// The panel checks an instance hostname (RFC 1123) and the cloud-init user data when they are
 		// submitted; the field message (errors.hostname, errors.cloudcfg) is in err.
 		switch apiErr.Reason {
+		case "credit_limit_reached":
+			return fmt.Errorf("refused (credit_limit_reached): credit limit reached, pay the open invoice or ask for a higher limit; nothing was created and repeating the call will not help until the user acts: %w", err)
+		case "insufficient_credit":
+			return fmt.Errorf("refused (insufficient_credit): not enough credit, top up; nothing was created and repeating the call will not help until the user tops up: %w", err)
 		case client.ReasonInvalidHostname:
 			return fmt.Errorf("validation failed (invalid_hostname): the hostname must be a host name: letters, digits and hyphens, dots between parts, each part 1-63 characters without a hyphen at either end, 253 characters in all; an underscore or other character is refused. Nothing was deployed; correct it and repeat the call: %w", err)
 		case client.ReasonInvalidCloudConfig:

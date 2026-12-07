@@ -3,6 +3,7 @@ package tools_test
 import (
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hypervisor-io/iaas-mcp-server/internal/tools"
@@ -79,5 +80,38 @@ func TestStaticIP_DeallocateConfirmGate(t *testing.T) {
 	unmarshalResult(t, res, &del)
 	if !del.Deleted {
 		t.Errorf("confirmed deallocate did not succeed")
+	}
+}
+
+func TestStaticIP_AllocateRefusals(t *testing.T) {
+	cases := []struct {
+		name, reason, want string
+		status             int
+	}{
+		{"credit limit", "credit_limit_reached", "pay the open invoice or ask for a higher limit", 422},
+		{"insufficient", "insufficient_credit", "not enough credit, top up", 422},
+		{"legacy 200", "", "Credit limit reached.", 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /static-ips/allocate", func(w http.ResponseWriter, r *http.Request) {
+				atomic.AddInt32(&calls, 1)
+				body := map[string]any{"success": false, "message": "Credit limit reached."}
+				if tc.reason != "" {
+					body["reason"] = tc.reason
+				}
+				writeJSON(w, tc.status, body)
+			})
+			cs := connectSession(t, mux)
+			res := callTool(t, cs, "user.static_ip.allocate", map[string]any{"ip_id": "p", "location_id": "g"})
+			if !res.IsError || !strings.Contains(resultText(t, res), tc.want) {
+				t.Fatalf("want error with %q, got %q", tc.want, resultText(t, res))
+			}
+			if n := atomic.LoadInt32(&calls); n != 1 {
+				t.Errorf("calls = %d, want 1", n)
+			}
+		})
 	}
 }

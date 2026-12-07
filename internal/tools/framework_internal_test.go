@@ -32,6 +32,21 @@ func TestMapError_AccountLocked(t *testing.T) {
 	}
 }
 
+func TestMapError_CreditRefusals(t *testing.T) {
+	for reason, want := range map[string]string{
+		"credit_limit_reached": "pay the open invoice or ask for a higher limit",
+		"insufficient_credit":  "not enough credit, top up",
+	} {
+		got := MapError(&client.APIError{Status: 422, Reason: reason, Message: "Refused."}).Error()
+		if !strings.Contains(got, want) || !strings.Contains(got, "will not help") || strings.HasPrefix(got, "validation failed:") {
+			t.Errorf("%s: %q", reason, got)
+		}
+	}
+	if got := MapError(&client.APIError{Status: 422, Reason: "allocation_refused", Message: "No address left."}).Error(); !strings.HasPrefix(got, "validation failed:") {
+		t.Errorf("allocation_refused: %q", got)
+	}
+}
+
 func TestMapError_ByStatus(t *testing.T) {
 	cases := []struct {
 		name       string
