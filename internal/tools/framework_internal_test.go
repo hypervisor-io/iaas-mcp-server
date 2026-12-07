@@ -13,6 +13,40 @@ import (
 // White-box tests for the framework's cross-cutting helpers that the black-box
 // tool tests exercise only indirectly.
 
+func TestMapError_AccountLocked(t *testing.T) {
+	for _, status := range []int{403, 422} {
+		err := MapError(&client.APIError{Status: status, Reason: "account_locked", Message: "Your account is on hold, open a support ticket."})
+		got := err.Error()
+		for _, want := range []string{"account on hold (account_locked)", "do NOT retry", "open a support ticket"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("status %d: %q lacks %q", status, got, want)
+			}
+		}
+		if strings.HasPrefix(got, "access denied:") || strings.HasPrefix(got, "validation failed:") {
+			t.Errorf("status %d: generic prefix used: %q", status, got)
+		}
+	}
+	// A 403 without the reason keeps the generic mapping.
+	if got := MapError(&client.APIError{Status: 403, Message: "x"}).Error(); !strings.HasPrefix(got, "access denied:") {
+		t.Errorf("generic 403 changed: %q", got)
+	}
+}
+
+func TestMapError_CreditRefusals(t *testing.T) {
+	for reason, want := range map[string]string{
+		"credit_limit_reached": "pay the open invoice or ask for a higher limit",
+		"insufficient_credit":  "not enough credit, top up",
+	} {
+		got := MapError(&client.APIError{Status: 422, Reason: reason, Message: "Refused."}).Error()
+		if !strings.Contains(got, want) || !strings.Contains(got, "will not help") || strings.HasPrefix(got, "validation failed:") {
+			t.Errorf("%s: %q", reason, got)
+		}
+	}
+	if got := MapError(&client.APIError{Status: 422, Reason: "allocation_refused", Message: "No address left."}).Error(); !strings.HasPrefix(got, "validation failed:") {
+		t.Errorf("allocation_refused: %q", got)
+	}
+}
+
 func TestMapError_ByStatus(t *testing.T) {
 	cases := []struct {
 		name       string

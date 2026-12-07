@@ -164,7 +164,7 @@ func registerNatGatewayTools(s *mcp.Server, deps Deps) {
 	}, deleteNatGateway)
 	Register(s, deps, Spec{
 		Name:        "user.nat_gateway.enable",
-		Description: "Enable NAT on a gateway.",
+		Description: "Enable NAT on a gateway. Refused with HTTP 409 (reason bandwidth_suspended or billing_suspended) while the gateway is held for bandwidth overage or the account billing status.",
 	}, enableNatGateway)
 	Register(s, deps, Spec{
 		Name:        "user.nat_gateway.disable",

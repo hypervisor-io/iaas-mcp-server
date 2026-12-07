@@ -132,6 +132,7 @@ Database operation admission: `user.managed_database.backup` supports full (defa
   `deployed`; `user.kubernetes_cluster.create` waits until `running`).
 - **Error mapping.** Platform `401/403` becomes a scope/IP-lock hint, `422` surfaces
   field errors, `404` becomes not-found, `429` is surfaced as retryable.
+- **Account on hold.** Reason `account_locked` (HTTP `403` on any call, `422` on a billed create) is a non-retryable error that tells the agent to stop and have the user open a support ticket.
 - **Busy answers.** When the platform answers HTTP `409` with reason
   `address_reservation_busy` or `concurrent_update_retry` ("another request is in progress"; a
   `Retry-After` header names the wait), the server repeats the call up to two more times,
