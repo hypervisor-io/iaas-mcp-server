@@ -30,6 +30,7 @@ type InstanceDeployInput struct {
 	Hostname string   `json:"hostname,omitempty" jsonschema:"optional hostname, a host name (RFC 1123, no underscore): refused with 422 invalid_hostname otherwise"`
 	Timezone string   `json:"timezone,omitempty" jsonschema:"optional IANA timezone"`
 	SSHKeys  []string `json:"ssh_keys,omitempty" jsonschema:"optional SSH key UUIDs"`
+	Firmware string   `json:"firmware,omitempty" jsonschema:"optional firmware, bios or uefi; omitted keeps the instance's own (an image that starts with one firmware only decides then). A choice the image's boot_mode cannot start is refused with 422 firmware_unsupported_by_image"`
 }
 
 type InstanceSelfDeployInput struct {
@@ -101,7 +102,13 @@ type InstanceRescueInput struct {
 // ── handlers ─────────────────────────────────────────────────────────────────
 
 func deployInstanceTool(ctx context.Context, cl *client.Client, in InstanceDeployInput) (InstanceResult, error) {
+	if err := validateFirmware(in.Firmware); err != nil {
+		return InstanceResult{}, err
+	}
 	body := map[string]any{"image_id": in.ImageID}
+	if in.Firmware != "" {
+		body["firmware"] = in.Firmware
+	}
 	if in.Hostname != "" {
 		body["hostname"] = in.Hostname
 	}

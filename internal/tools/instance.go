@@ -31,8 +31,17 @@ type CreateInstanceInput struct {
 	Hostname    string   `json:"hostname,omitempty" jsonschema:"optional hostname, a host name (RFC 1123): letters, digits and hyphens, dots between parts, each part 1-63 characters without a hyphen at either end, 253 in all; an underscore or other character is refused with 422 invalid_hostname"`
 	SSHKeys     []string `json:"ssh_keys,omitempty" jsonschema:"optional list of SSH key UUIDs to install"`
 	Timezone    string   `json:"timezone,omitempty" jsonschema:"optional IANA timezone, e.g. Europe/London"`
+	Firmware    string   `json:"firmware,omitempty" jsonschema:"optional firmware, bios or uefi (default bios; a uefi-only image defaults to uefi). A choice the image's boot_mode cannot start is refused with 422 firmware_unsupported_by_image"`
 	Idempotent
 	Cloudcfg string `json:"cloudcfg,omitempty" jsonschema:"optional cloud-init user-data (YAML or JSON), for example starting with #cloud-config; not a script. runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. A wrong document is refused with 422 invalid_cloud_config naming the key or line"`
+}
+
+// validateFirmware refuses a firmware other than bios or uefi before any call (IMAGE-BOOT-MODE). Empty means "not chosen".
+func validateFirmware(firmware string) error {
+	if firmware == "" || firmware == "bios" || firmware == "uefi" {
+		return nil
+	}
+	return fmt.Errorf("firmware must be bios or uefi, got %q", firmware)
 }
 
 // GetInstanceInput identifies one instance.
@@ -73,6 +82,9 @@ type DeleteResult struct {
 // from SHOW. Phase 1 records the row (sync, returns id); phase 2 deploys the OS
 // (async, returns task_id); the waiter converges on task status "completed".
 func createInstance(ctx context.Context, cl *client.Client, in CreateInstanceInput) (InstanceResult, error) {
+	if err := validateFirmware(in.Firmware); err != nil {
+		return InstanceResult{}, err
+	}
 	// PHASE 1: record the instance row (sync, returns id).
 	phase1 := map[string]any{
 		"location_id": in.LocationID,
@@ -113,6 +125,9 @@ func createInstance(ctx context.Context, cl *client.Client, in CreateInstanceInp
 	}
 	if in.Cloudcfg != "" {
 		phase2["cloudcfg"] = in.Cloudcfg
+	}
+	if in.Firmware != "" {
+		phase2["firmware"] = in.Firmware
 	}
 
 	deployResp, err := cl.DeployInstance(ctx, id, phase2)
