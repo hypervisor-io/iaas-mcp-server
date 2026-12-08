@@ -74,6 +74,9 @@ type InstanceListResult struct {
 type DeleteResult struct {
 	ID      string `json:"id"`
 	Deleted bool   `json:"deleted"`
+	// Backups is the delete_backups outcome of a managed database delete
+	// ({deleted, remaining, reason?}); absent for every other delete.
+	Backups map[string]any `json:"backups,omitempty"`
 }
 
 // ── handlers ────────────────────────────────────────────────────────────────

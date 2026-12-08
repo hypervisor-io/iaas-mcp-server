@@ -44,7 +44,8 @@ type GetManagedDatabaseInput struct {
 type ListManagedDatabasesInput struct{}
 
 type DeleteManagedDatabaseInput struct {
-	ID string `json:"id" jsonschema:"UUID of the managed database to delete"`
+	ID            string `json:"id" jsonschema:"UUID of the managed database to delete"`
+	DeleteBackups bool   `json:"delete_backups,omitempty" jsonschema:"also delete the database's backups (objects, point-in-time archive, records) once it is gone; default false keeps them and lists them under user.deleted_database_backup.list"`
 	Confirmation
 }
 
@@ -179,14 +180,15 @@ func listManagedDatabases(ctx context.Context, cl *client.Client, _ ListManagedD
 }
 
 func deleteManagedDatabase(ctx context.Context, cl *client.Client, in DeleteManagedDatabaseInput) (DeleteResult, error) {
-	if err := cl.DeleteManagedDatabase(ctx, in.ID); err != nil {
+	backups, err := cl.DeleteManagedDatabaseWithBackups(ctx, in.ID, in.DeleteBackups)
+	if err != nil {
 		return DeleteResult{}, err
 	}
-	err := waitForGone(ctx, func() (map[string]any, error) { return cl.GetManagedDatabase(ctx, in.ID) }, defaultDeleteTimeout)
+	err = waitForGone(ctx, func() (map[string]any, error) { return cl.GetManagedDatabase(ctx, in.ID) }, defaultDeleteTimeout)
 	if err != nil {
 		return DeleteResult{}, fmt.Errorf("database %s was not removed: %w", in.ID, err)
 	}
-	return DeleteResult{ID: in.ID, Deleted: true}, nil
+	return DeleteResult{ID: in.ID, Deleted: true, Backups: backups}, nil
 }
 
 func restartManagedDatabase(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
@@ -310,7 +312,7 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.managed_database.get", Description: "Get a managed database by UUID."}, getManagedDatabase)
 	Register(s, deps, Spec{
 		Name:        "user.managed_database.delete",
-		Description: "Delete a managed database and wait until removed. DESTRUCTIVE: requires \"confirm\": true.",
+		Description: "Delete a managed database and wait until removed. DESTRUCTIVE: requires \"confirm\": true. By default the database's backups are kept and stay restorable (user.deleted_database_backup.list); set delete_backups true to delete them too. The result then carries backups {deleted, remaining, reason?}; a backup destination that refuses never fails the delete, retention finishes the removal.",
 		Destructive: true,
 	}, deleteManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.restart", Description: "Restart a managed database. Refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore."}, restartManagedDatabase)
