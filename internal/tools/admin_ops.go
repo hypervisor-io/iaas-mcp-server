@@ -40,6 +40,37 @@ type AdminRdnsProcessInput struct {
 	Idempotent
 }
 
+// AdminInstanceResourcesInput changes the resources of an instance independently
+// of its plan. Every field is optional (an omitted field keeps its value); at
+// least one must be sent. sockets, cores and threads go together.
+type AdminInstanceResourcesInput struct {
+	ID          string `json:"id" jsonschema:"UUID of the instance"`
+	RAM         *int64 `json:"ram,omitempty" jsonschema:"optional RAM in MB (64 to 524288)"`
+	CPUCores    *int64 `json:"cpu_cores,omitempty" jsonschema:"optional vCPU count (1 to 64)"`
+	CPUUnits    *int64 `json:"cpu_units,omitempty" jsonschema:"optional CPU weight (>=1)"`
+	CPUThrottle *int64 `json:"cpu_throttle,omitempty" jsonschema:"optional CPU throttle percentage (0 to 100)"`
+	Bandwidth   *int64 `json:"bandwidth,omitempty" jsonschema:"optional bandwidth allowance in GB of the public interface"`
+	Sockets     *int64 `json:"sockets,omitempty" jsonschema:"optional CPU sockets; send with cores and threads, their product must equal the resulting cpu_cores"`
+	Cores       *int64 `json:"cores,omitempty" jsonschema:"optional cores per socket; send with sockets and threads"`
+	Threads     *int64 `json:"threads,omitempty" jsonschema:"optional threads per core; send with sockets and cores"`
+	Confirmation
+	Idempotent
+}
+
+func adminChangeInstanceResources(ctx context.Context, cl *client.Client, in AdminInstanceResourcesInput) (AdminItemResult, error) {
+	fields := map[string]int64{}
+	for k, v := range map[string]*int64{"ram": in.RAM, "cpu_cores": in.CPUCores, "cpu_units": in.CPUUnits, "cpu_throttle": in.CPUThrottle,
+		"bandwidth": in.Bandwidth, "sockets": in.Sockets, "cores": in.Cores, "threads": in.Threads} {
+		if v != nil {
+			fields[k] = *v
+		}
+	}
+	if len(fields) == 0 {
+		return AdminItemResult{}, fmt.Errorf("send at least one of ram, cpu_cores, cpu_units, cpu_throttle, bandwidth, or sockets, cores and threads")
+	}
+	return adminItem(cl.AdminChangeInstanceResources(ctx, in.ID, fields, IdempotencyKeyFromContext(ctx)))
+}
+
 func adminProcessRdnsRequest(ctx context.Context, cl *client.Client, in AdminRdnsProcessInput) (AdminItemResult, error) {
 	if in.Action != "approve" && in.Action != "reject" {
 		return AdminItemResult{}, fmt.Errorf("action must be \"approve\" or \"reject\", got %q", in.Action)
@@ -105,6 +136,16 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetIPLog(ctx))
 		})
+
+	// Instance resources: RAM, vCPU, CPU weight/throttle, bandwidth and topology, independent of the plan.
+	Register(s, deps, Spec{
+		Name: "admin.instance.change_resources",
+		Description: "Change an instance's RAM, vCPU, CPU weight, CPU throttle, bandwidth or CPU topology independently of its plan (any subset; omitted fields keep their value; the plan stays). " +
+			"The change is stored at once and reaches a running instance at its next stop and start; the answer's pending_restart says whether that restart is still due. " +
+			"Refused with a typed reason when the instance is migrating, deleting, importing, or has a task running. Requires \"confirm\": true.",
+		Admin:       true,
+		Destructive: true,
+	}, adminChangeInstanceResources)
 
 	// Reverse-DNS requests: read + safe approve/reject.
 	Register(s, deps, Spec{Name: "admin.rdns_request.list", Description: "List pending reverse-DNS requests (admin).", Admin: true},

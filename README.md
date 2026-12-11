@@ -173,8 +173,9 @@ Database operation admission: `user.managed_database.backup` supports full (defa
 
 `admin.*` is a deliberately narrow, safe allowlist (spec 17 decision D3): admin
 **reads** (list/get/inspect/stats across instances, users, hypervisors, subnets, tasks,
-plans, storages, etc.) plus two **reversible** safe mutations
-(`admin.hypervisor.set_maintenance`, `admin.rdns_request.process`). Deliberately **not**
+plans, storages, etc.) plus three **reversible** safe mutations
+(`admin.hypervisor.set_maintenance`, `admin.rdns_request.process`,
+`admin.instance.change_resources`: RAM, vCPU, CPU and bandwidth of one instance, applied at its next stop and start). Deliberately **not**
 exposed: any billing/credit mutation, user deletion, impersonation-token minting,
 hypervisor destroy/decommission, bulk IP/subnet deletion, and other irreversible or
 fleet-wide-risk operations.
