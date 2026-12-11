@@ -47,7 +47,7 @@ type AdminInstanceResourcesInput struct {
 	ID          string `json:"id" jsonschema:"UUID of the instance"`
 	RAM         *int64 `json:"ram,omitempty" jsonschema:"optional RAM in MB (64 to 524288)"`
 	CPUCores    *int64 `json:"cpu_cores,omitempty" jsonschema:"optional vCPU count (1 to 64)"`
-	CPUUnits    *int64 `json:"cpu_units,omitempty" jsonschema:"optional CPU weight (>=1)"`
+	CPUUnits    *int64 `json:"cpu_units,omitempty" jsonschema:"optional CPU weight (1 to 10000)"`
 	CPUThrottle *int64 `json:"cpu_throttle,omitempty" jsonschema:"optional CPU throttle percentage (0 to 100)"`
 	Bandwidth   *int64 `json:"bandwidth,omitempty" jsonschema:"optional bandwidth allowance in GB of the public interface"`
 	Sockets     *int64 `json:"sockets,omitempty" jsonschema:"optional CPU sockets; send with cores and threads, their product must equal the resulting cpu_cores"`
