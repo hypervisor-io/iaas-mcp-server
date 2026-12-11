@@ -142,7 +142,7 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 		Name: "admin.instance.change_resources",
 		Description: "Change an instance's RAM, vCPU, CPU weight, CPU throttle, bandwidth or CPU topology independently of its plan (any subset; omitted fields keep their value; the plan stays). " +
 			"The change is stored at once and reaches a running instance at its next stop and start; the answer's pending_restart says whether that restart is still due. " +
-			"Refused with a typed reason when the instance is migrating, deleting, importing, or has a task running. Requires \"confirm\": true.",
+			"Refused with a typed reason when the instance is migrating, deleting, importing, has an active forge session or has a task running. A RAM or vCPU reduction takes effect at the next stop and start too. Requires \"confirm\": true.",
 		Admin:       true,
 		Destructive: true,
 	}, adminChangeInstanceResources)
