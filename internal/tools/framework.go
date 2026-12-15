@@ -229,6 +229,9 @@ func MapError(err error) error {
 	case 401, 403:
 		return fmt.Errorf("access denied: %w", err)
 	case 409:
+		if apiErr.Reason == "vpc_in_use" || apiErr.Reason == "vpc_subnet_in_use" {
+			return fmt.Errorf("deletion did not start (%s). Release the assigned addresses before trying again. %w", apiErr.Reason, err)
+		}
 		// A create aimed at a VPC that is being deleted is a permanent refusal
 		// for that VPC: nothing was created and a retry gets the same answer.
 		if apiErr.Reason == client.ReasonVpcDeleting {

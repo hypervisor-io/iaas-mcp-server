@@ -291,7 +291,7 @@ func registerVPNTools(s *mcp.Server, deps Deps) {
 		Name:        "user.vpn_gateway.create",
 		Description: "Create a VPN gateway in a VPC and wait until it is active.",
 	}, createVpnGateway)
-	Register(s, deps, Spec{Name: "user.vpn_gateway.get", Description: "Get a VPN gateway by UUID (with its peers)."}, getVpnGateway)
+	Register(s, deps, Spec{Name: "user.vpn_gateway.get", Description: "Get a VPN gateway by UUID with its peers and public_ip (null until assigned)."}, getVpnGateway)
 	Register(s, deps, Spec{
 		Name:        "user.vpn_gateway.delete",
 		Description: "Delete a VPN gateway. DESTRUCTIVE: requires \"confirm\": true.",

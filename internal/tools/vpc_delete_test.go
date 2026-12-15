@@ -96,3 +96,40 @@ func TestCreateInDeletingVPC_isTypedRefusal(t *testing.T) {
 		}
 	}
 }
+
+func TestNetworkInUseIsNotPending(t *testing.T) {
+	for _, tc := range []struct {
+		tool, reason string
+		args         map[string]any
+	}{
+		{"user.vpc.delete", "vpc_in_use", map[string]any{"id": "v1", "confirm": true}},
+		{"user.vpc_subnet.delete", "vpc_subnet_in_use", map[string]any{"vpc_id": "v1", "id": "s1", "confirm": true}},
+	} {
+		cs := connectSession(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, 409, map[string]any{"success": false, "reason": tc.reason, "message": "In use"})
+		}))
+		res := callTool(t, cs, tc.tool, tc.args)
+		if !res.IsError || !strings.Contains(resultText(t, res), tc.reason) || !strings.Contains(resultText(t, res), "Release the assigned addresses") {
+			t.Errorf("unexpected %s result %s", tc.tool, resultText(t, res))
+		}
+	}
+}
+
+func TestGatewayReadsIncludePublicIP(t *testing.T) {
+	cs := connectSession(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gw := map[string]any{"id": "vpn-1", "public_ip": "203.0.113.9"}
+		writeJSON(w, 200, map[string]any{"success": true, "gateway": gw, "gateways": map[string]any{"data": []any{gw}, "current_page": 1, "last_page": 1}})
+	}))
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"user.vpn_gateway.get", map[string]any{"id": "vpn-1"}},
+		{"user.vpn_gateway.list", map[string]any{}},
+	} {
+		res := callTool(t, cs, tc.tool, tc.args)
+		if res.IsError || !strings.Contains(resultText(t, res), "203.0.113.9") {
+			t.Errorf("%s: %s", tc.tool, resultText(t, res))
+		}
+	}
+}
