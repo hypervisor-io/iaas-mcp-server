@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -68,5 +70,64 @@ func TestTrimMigrationIdentifiersBeforeSubmission(t *testing.T) {
 	out, err := adminMigrateInstance(context.Background(), writeEndpoint(server.URL), AdminMigrateInput{InstanceID: " abc ", TargetNode: " pve2 "})
 	if err != nil || out.TaskID != "task-1" || out.TargetNode != "pve2" {
 		t.Fatalf("acknowledgement lost: %#v %v", out, err)
+	}
+}
+
+func TestSingleWriteAccountRefusalHasNoIPLockHint(t *testing.T) {
+	for _, reason := range []string{"account_suspended", "account_inactive", "account_locked"} {
+		resp := &http.Response{StatusCode: 403, Header: http.Header{}}
+		var e *client.APIError
+		if !errors.As(panelResponseError(resp, []byte(`{"reason":"`+reason+`","message":"Account refused."}`)), &e) {
+			t.Fatalf("%s: not an API error", reason)
+		}
+		if e.Message != "Account refused." || strings.Contains(e.Message, "IP") {
+			t.Errorf("%s: message %q carries a misleading hint", reason, e.Message)
+		}
+	}
+	// Any other 403 or 401 keeps the hint.
+	for _, status := range []int{401, 403} {
+		resp := &http.Response{StatusCode: status, Header: http.Header{}}
+		var e *client.APIError
+		if !errors.As(panelResponseError(resp, []byte(`{"reason":"forbidden","message":"No."}`)), &e) || !strings.Contains(e.Message, "IP-locked") {
+			t.Errorf("status %d lost the IP-lock hint: %#v", status, e)
+		}
+	}
+}
+
+func TestSingleWriteZeroTimeoutGetsFiniteDefault(t *testing.T) {
+	if panelWriteDefaultTimeout != 30*time.Second {
+		t.Fatalf("default %v differs from the shared client default", panelWriteDefaultTimeout)
+	}
+	for _, in := range []time.Duration{0, -time.Second} {
+		if got := panelWriteTimeout(in); got != panelWriteDefaultTimeout {
+			t.Errorf("timeout %v became %v, want the default", in, got)
+		}
+	}
+	if got := panelWriteTimeout(5 * time.Second); got != 5*time.Second {
+		t.Errorf("an explicit timeout was changed to %v", got)
+	}
+}
+
+func TestMigrateRejectsBandwidthLimitAboveInt64(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer server.Close()
+	over := uint64(math.MaxInt64) + 1
+	_, err := adminMigrateInstance(context.Background(), writeEndpoint(server.URL), AdminMigrateInput{InstanceID: "a", TargetNode: "b", Bwlimit: &over})
+	if err == nil || !strings.Contains(err.Error(), "bwlimit") || hits.Load() != 0 {
+		t.Fatalf("expected a bwlimit error before sending, got %v after %d requests", err, hits.Load())
+	}
+	max := uint64(math.MaxInt64)
+	server2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["bwlimit"] == nil {
+			t.Errorf("bwlimit at the maximum was dropped: %v", body)
+		}
+		fmt.Fprint(w, "{\"success\":true,\"data\":{\"task_id\":\"t\",\"target_node\":\"b\"}}")
+	}))
+	defer server2.Close()
+	if _, err := adminMigrateInstance(context.Background(), writeEndpoint(server2.URL), AdminMigrateInput{InstanceID: "a", TargetNode: "b", Bwlimit: &max}); err != nil {
+		t.Fatalf("maximum bwlimit refused: %v", err)
 	}
 }

@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -165,6 +166,9 @@ func adminMigrateInstance(ctx context.Context, raw iaasauth.RawAPISource, in Adm
 		opts["online"] = *in.Online
 	}
 	if in.Bwlimit != nil {
+		if *in.Bwlimit > math.MaxInt64 {
+			return AdminMigrateResult{}, fmt.Errorf("bwlimit %d is too large: use at most %d KiB/s", *in.Bwlimit, int64(math.MaxInt64))
+		}
 		opts["bwlimit"] = *in.Bwlimit
 	}
 	if in.TargetStorage != "" {

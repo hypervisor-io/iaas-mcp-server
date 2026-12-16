@@ -17,6 +17,26 @@ import (
 	"github.com/hypervisor-io/terraform-provider-iaas/client"
 )
 
+// panelWriteDefaultTimeout matches config.DefaultRequestTimeout, the shared client's default.
+const panelWriteDefaultTimeout = 30 * time.Second
+
+// panelAccountStateReasons are typed refusals about the account itself. Registering the token from another IP address
+// cannot clear them, so the IP-lock hint would mislead.
+var panelAccountStateReasons = map[string]bool{
+	"account_suspended": true,
+	"account_inactive":  true,
+	"account_locked":    true,
+}
+
+// panelWriteTimeout gives a zero or negative timeout the default: net/http reads zero as "no limit", and a write that
+// hangs must still end.
+func panelWriteTimeout(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return panelWriteDefaultTimeout
+	}
+	return timeout
+}
+
 // panelWriteOnce is for writes the pinned client cannot send without a
 // possible replay. Use the normal per-request authentication and API errors.
 func panelWriteOnce(ctx context.Context, raw iaasauth.RawAPISource, method, path string, body any) (map[string]any, error) {
@@ -49,6 +69,7 @@ func panelWriteOnce(ctx context.Context, raw iaasauth.RawAPISource, method, path
 		req.Header.Set("Content-Type", "application/json")
 	}
 
+	timeout = panelWriteTimeout(timeout)
 	// These writes must never be replayed, including a PUT carrying a private key.
 	httpClient := &http.Client{
 		Timeout:       timeout,
@@ -146,6 +167,10 @@ func panelResponseError(resp *http.Response, body []byte) error {
 			apiErr.FieldErrors = fieldErrs
 		}
 	case http.StatusUnauthorized, http.StatusForbidden:
+		if panelAccountStateReasons[apiErr.Reason] {
+			apiErr.Message = msg
+			break
+		}
 		apiErr.Message = msg + "; check that your token is registered from this IP address (tokens are IP-locked), " +
 			"the token is enabled and not expired, and has the required scope / subuser permission"
 	default:
