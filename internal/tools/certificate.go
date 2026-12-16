@@ -1,16 +1,9 @@
 package tools
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"sort"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -101,7 +94,7 @@ type DeleteCertificateInput struct {
 // (certificate + private_key required, chain optional) plus id; name is
 // optional here (unlike upload) since a rotation commonly keeps the existing
 // display name. Refused with a 422 - message-only, no machine-readable code
-// (see certificateResponseError) - for any of: id names a Let's
+// (see panelResponseError) - for any of: id names a Let's
 // Encrypt-issued certificate (those renew themselves - use
 // user.certificate.retry for a stuck renewal), private_key does not match
 // certificate, certificate has already expired, or chain does not match
@@ -227,7 +220,7 @@ func replaceCertificate(ctx context.Context, raw iaasauth.RawAPISource, in Repla
 	// NUI-V-R17-ACM-ROTATE1 landed on the SINGULAR "/certificate/{id}" path,
 	// matching the existing show/retry/destroy convention (list/upload/
 	// letsencrypt stay on the plural "/certificates" collection route).
-	top, err := certificateRawRequest(ctx, raw, http.MethodPut, "/certificate/"+url.PathEscape(in.ID), body)
+	top, err := panelWriteOnce(ctx, raw, http.MethodPut, "/certificate/"+url.PathEscape(in.ID), body)
 	if err != nil {
 		return ReplaceCertificateResult{}, err
 	}
@@ -320,143 +313,4 @@ func registerCertificateTools(s *mcp.Server, deps Deps) {
 	}, func(ctx context.Context, _ *client.Client, in ReplaceCertificateInput) (ReplaceCertificateResult, error) {
 		return replaceCertificate(ctx, raw, in)
 	})
-}
-
-// ── raw transport (stopgap - see the file docblock) ─────────────────────────
-
-// certificateRawRequest issues one request against a /certificates* path
-// using the endpoint/token/timeout/TLS settings RawAPISource returns, and
-// decodes the JSON envelope. A non-2xx response becomes a *client.APIError
-// (built here with the exported fields client.APIError already has) so it
-// flows through the framework's existing MapError unchanged - mirrors
-// internal/tools/microvm_settings.go's microvmSettingsRequest, generalised
-// to a caller-supplied path.
-func certificateRawRequest(ctx context.Context, raw iaasauth.RawAPISource, method, path string, body any) (map[string]any, error) {
-	if raw == nil {
-		return nil, fmt.Errorf("certificate replace transport not configured")
-	}
-
-	endpoint, token, timeout, insecure, err := raw(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("authentication required: %w", err)
-	}
-
-	var reqBody io.Reader
-	if body != nil {
-		encoded, marshalErr := json.Marshal(body)
-		if marshalErr != nil {
-			return nil, fmt.Errorf("marshalling request body: %w", marshalErr)
-		}
-		reqBody = bytes.NewReader(encoded)
-	}
-
-	fullURL := strings.TrimRight(endpoint, "/") + path
-	req, err := http.NewRequestWithContext(ctx, method, fullURL, reqBody)
-	if err != nil {
-		return nil, fmt.Errorf("building request %s %s: %w", method, fullURL, err)
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Accept", "application/json")
-	if reqBody != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-
-	httpClient := &http.Client{Timeout: timeout}
-	if insecure {
-		httpClient.Transport = &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // intentional; caller opts in
-		}
-	}
-
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("executing request %s %s: %w", method, fullURL, err)
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("reading response body: %w", err)
-	}
-
-	if apiErr := certificateResponseError(resp, data); apiErr != nil {
-		return nil, apiErr
-	}
-
-	var top map[string]any
-	if err := json.Unmarshal(data, &top); err != nil {
-		return nil, fmt.Errorf("decoding response: %w", err)
-	}
-	return top, nil
-}
-
-// certificateResponseError mirrors client's private responseError closely
-// enough for MapError to behave identically: 2xx -> nil, 422 -> FieldErrors
-// from {"errors":{...}} (rarely populated here - CertificateController's
-// replace() catches InvalidArgumentException/DomainException and returns
-// plain {success:false, message}, with NO machine-readable code field; the
-// four 422 cases - not a manual/Let's Encrypt certificate, key/cert
-// mismatch, expired certificate, chain/issuer mismatch - are distinguished
-// only by that message text, e.g. "Only a manually uploaded certificate can
-// be replaced...", "The private key does not match the certificate.", "The
-// certificate has already expired.", "The CA bundle does not match the
-// certificate (issuer mismatch)."), 401/403 -> the same IP-lock hint text,
-// others -> the body's "message"/"error" or a status default. The framework
-// surfaces every 422 uniformly as "validation failed: <message>"
-// (MapError) - callers that need to branch on WHICH case occurred match the
-// message text; there is nothing more structured to match on.
-func certificateResponseError(resp *http.Response, body []byte) error {
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		return nil
-	}
-
-	apiErr := &client.APIError{
-		Status:    resp.StatusCode,
-		RequestID: resp.Header.Get("X-Request-Id"),
-	}
-
-	var parsed struct {
-		Message string                     `json:"message"`
-		Error   string                     `json:"error"`
-		Errors  map[string]json.RawMessage `json:"errors"`
-	}
-	_ = json.Unmarshal(body, &parsed)
-
-	msg := parsed.Message
-	if msg == "" {
-		msg = parsed.Error
-	}
-	if msg == "" {
-		msg = http.StatusText(resp.StatusCode)
-		if msg == "" {
-			msg = fmt.Sprintf("HTTP %d", resp.StatusCode)
-		}
-	}
-
-	switch resp.StatusCode {
-	case http.StatusUnprocessableEntity:
-		apiErr.Message = msg
-		if len(parsed.Errors) > 0 {
-			fieldErrs := make(map[string][]string, len(parsed.Errors))
-			keys := make([]string, 0, len(parsed.Errors))
-			for field := range parsed.Errors {
-				keys = append(keys, field)
-			}
-			sort.Strings(keys)
-			for _, field := range keys {
-				var msgs []string
-				if err := json.Unmarshal(parsed.Errors[field], &msgs); err == nil {
-					fieldErrs[field] = msgs
-				}
-			}
-			apiErr.FieldErrors = fieldErrs
-		}
-	case http.StatusUnauthorized, http.StatusForbidden:
-		apiErr.Message = msg + "; check that your token is registered from this IP address (tokens are IP-locked), " +
-			"the token is enabled and not expired, and has the required scope / subuser permission"
-	default:
-		apiErr.Message = msg
-	}
-
-	return apiErr
 }

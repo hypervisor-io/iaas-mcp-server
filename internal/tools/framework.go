@@ -42,12 +42,8 @@ import (
 type Deps struct {
 	TokenSource iaasauth.TokenSource
 
-	// RawAPI is the narrow escape hatch a handful of microVM settings tools
-	// use to call a platform endpoint the shared terraform-provider-iaas
-	// client does not implement yet - see
-	// internal/iaasauth.RawAPISource's docblock and
-	// internal/tools/microvm_settings.go. Every other tool ignores this
-	// field entirely.
+	// RawAPI shares TokenSource credentials and transport settings for
+	// operations the pinned SDK cannot perform, including single-shot migration.
 	RawAPI iaasauth.RawAPISource
 
 	// NodeHTTPClient is the HTTP client the sandbox run API tools use to call a sandbox's NODE after minting a token

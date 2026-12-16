@@ -11,6 +11,11 @@ import (
 // before any HTTP call, so the no-confirm cases never reach this handler.
 func permissiveMock() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/instance/inst-1/proxmox-migrate" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(acceptedMigration)
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "ok"})
 	})
 }
