@@ -241,7 +241,7 @@ func deleteMicrovmConnector(ctx context.Context, cl *client.Client, in DeleteMic
 }
 
 func registerMicrovmConnectorTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.microvm.connector.list", Description: "List the account's CI runner connectors, plus the location/plan/image/git-source catalog needed to create or edit one."}, listMicrovmConnectors)
+	Register(s, deps, Spec{Name: "user.microvm.connector.list", Description: "List the account's CI runner connectors, plus locations with UUIDs and slugs, plans, images and Git sources needed for setup."}, listMicrovmConnectors)
 	Register(s, deps, Spec{Name: "user.microvm.connector.jobs", Description: "List the CI run history across the account's connectors, newest first."}, listMicrovmConnectorJobs)
 	Register(s, deps, Spec{Name: "user.microvm.connector.create_github", Description: "Create a self-hosted GitHub Actions runner connector from a connected GitHub App git source. Warm runners are dispatched as on-demand microVMs."}, createGithubMicrovmConnector)
 	Register(s, deps, Spec{Name: "user.microvm.connector.create_gitlab", Description: "Create a self-hosted GitLab Runner connector authenticated with a GitLab runner registration token. Warm runners are dispatched as on-demand microVMs."}, createGitlabMicrovmConnector)
