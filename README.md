@@ -211,6 +211,11 @@ make check   # all of the above
 CI (`.github/workflows/ci.yml`) runs `go build`, `go vet`, `gofmt -l`, and `go test` on
 every push and PR - no external services required.
 
+Run `go test ./internal/tools -run '^(TestImage_FilterByLocation|TestLocationChangelog)$'`
+for the focused location regressions. These test uppercase UUIDs in requests and
+responses across image pages and keep the location changelog entry present. They
+run on a source snapshot without Git metadata or Git writes.
+
 ## License
 
 See [LICENSE](LICENSE).

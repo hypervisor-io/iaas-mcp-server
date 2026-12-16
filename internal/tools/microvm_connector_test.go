@@ -23,7 +23,7 @@ func microvmConnectorMock() http.Handler {
 				}},
 			},
 			"plans":                 []any{map[string]any{"id": "plan-1", "name": "micro-1", "vcpu": float64(1)}},
-			"hypervisor_groups":     []any{map[string]any{"id": "loc-1", "name": "nbg1", "display_name": "Nuremberg 1"}},
+			"hypervisor_groups":     []any{map[string]any{"id": "loc-1", "slug": "de-nbg-1", "name": "nbg1", "display_name": "Nuremberg 1"}},
 			"images":                []any{map[string]any{"id": "img-1", "name": "debian-13", "status": "ready"}},
 			"git_sources":           []any{map[string]any{"id": "src-1", "name": "my-org", "provider": "github_app"}},
 			"github_app_configured": true,
@@ -111,6 +111,9 @@ func TestMicrovmConnector_ListSurfacesCatalog(t *testing.T) {
 	}
 	if list.Connectors[0]["name"] != "gh-runners" {
 		t.Errorf("connectors[0].name = %v, want gh-runners", list.Connectors[0]["name"])
+	}
+	if len(list.HypervisorGroups) != 1 || list.HypervisorGroups[0]["slug"] != "de-nbg-1" {
+		t.Fatalf("location catalog lost slug: %v", list.HypervisorGroups)
 	}
 	if len(list.Plans) != 1 || list.Plans[0]["name"] != "micro-1" {
 		t.Errorf("plans = %v, want one plan named micro-1", list.Plans)

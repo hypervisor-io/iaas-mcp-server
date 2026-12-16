@@ -12,7 +12,7 @@ func catalogMock() http.Handler {
 	mux.HandleFunc("GET /cloud-service/locations", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"current_page": 1, "last_page": 1,
-			"data": []any{map[string]any{"id": "loc-1", "name": "London"}, map[string]any{"id": "loc-2", "name": "NYC"}},
+			"data": []any{map[string]any{"id": "loc-1", "name": "London", "slug": "lon"}, map[string]any{"id": "loc-2", "name": "NYC"}},
 		})
 	})
 	mux.HandleFunc("GET /cloud-service/location/{id}/plan-groups", func(w http.ResponseWriter, r *http.Request) {
@@ -43,8 +43,8 @@ func TestCatalog_Lookups(t *testing.T) {
 	res := callTool(t, cs, "user.catalog.locations", map[string]any{})
 	var locs tools.CatalogListResult
 	unmarshalResult(t, res, &locs)
-	if locs.Count != 2 {
-		t.Fatalf("locations count = %d, want 2", locs.Count)
+	if locs.Count != 2 || locs.Items[0]["slug"] != "lon" {
+		t.Fatalf("locations = %v", locs.Items)
 	}
 
 	res = callTool(t, cs, "user.catalog.plan_groups", map[string]any{"location_id": "loc-1"})

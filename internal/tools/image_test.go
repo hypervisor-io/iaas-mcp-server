@@ -51,6 +51,45 @@ func TestImage_CreateConvergesToAvailable(t *testing.T) {
 	}
 }
 
+func TestImage_FilterByLocation(t *testing.T) {
+	const location = "abcdefab-1234-4567-89ab-abcdefabcdef"
+	for _, tc := range []struct{ name, request, response string }{
+		{"uppercase_request", strings.ToUpper(location), location},
+		{"uppercase_response", location, strings.ToUpper(location)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /images", func(w http.ResponseWriter, r *http.Request) {
+				// A newer client sends the server-side filter; the pinned older client
+				// collects all pages. Both must enforce the same local UUID comparison.
+				if got := r.URL.Query().Get("location_id"); got != "" && got != tc.request {
+					t.Errorf("location_id query = %q, want %q", got, tc.request)
+				}
+				page := r.URL.Query().Get("page")
+				rows := []any{map[string]any{"id": "wrong", "location_id": "22222222-2222-4222-8222-222222222222"}}
+				if page == "2" {
+					rows = []any{
+						map[string]any{"id": "canonical", "location_id": tc.response},
+						map[string]any{"id": "legacy", "hypervisor_group_id": tc.response},
+						map[string]any{"id": "missing"},
+					}
+				}
+				current := 1
+				if page == "2" {
+					current = 2
+				}
+				writeJSON(w, http.StatusOK, map[string]any{"current_page": current, "last_page": 2, "data": rows})
+			})
+			res := callTool(t, connectSession(t, mux), "user.image.list", map[string]any{"location_id": tc.request})
+			var list tools.ImageListResult
+			unmarshalResult(t, res, &list)
+			if list.Count != 2 || list.Images[0]["id"] != "canonical" || list.Images[1]["id"] != "legacy" {
+				t.Fatalf("wrong location or incomplete pages: %v", list)
+			}
+		})
+	}
+}
+
 func TestImage_ListGetDelete(t *testing.T) {
 	cs := connectSession(t, imageMock())
 

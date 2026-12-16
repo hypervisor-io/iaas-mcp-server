@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -29,7 +30,9 @@ type GetImageInput struct {
 	ID string `json:"id" jsonschema:"UUID of the image"`
 }
 
-type ListImagesInput struct{}
+type ListImagesInput struct {
+	LocationID string `json:"location_id,omitempty" jsonschema:"optional location UUID to filter custom images"`
+}
 
 type DeleteImageInput struct {
 	ID string `json:"id" jsonschema:"UUID of the image to delete"`
@@ -83,10 +86,33 @@ func getImage(ctx context.Context, cl *client.Client, in GetImageInput) (ImageRe
 	return ImageResult{Image: obj}, nil
 }
 
-func listImages(ctx context.Context, cl *client.Client, _ ListImagesInput) (ImageListResult, error) {
-	items, err := cl.ListImages(ctx)
+func listImages(ctx context.Context, cl *client.Client, in ListImagesInput) (ImageListResult, error) {
+	// Standalone builds still pin a client from before the server-side filter.
+	var items []map[string]any
+	var err error
+	if scoped, ok := any(cl).(interface {
+		ListImagesAtLocation(context.Context, string) ([]map[string]any, error)
+	}); ok && in.LocationID != "" {
+		items, err = scoped.ListImagesAtLocation(ctx, in.LocationID)
+	} else {
+		items, err = cl.ListImages(ctx)
+	}
 	if err != nil {
 		return ImageListResult{}, err
+	}
+	if in.LocationID != "" {
+		// Older panels ignore the query. Enforce it after collecting all pages too.
+		matches := make([]map[string]any, 0)
+		for _, image := range items {
+			id, ok := image["location_id"].(string)
+			if !ok {
+				id, _ = image["hypervisor_group_id"].(string)
+			}
+			if strings.EqualFold(id, in.LocationID) {
+				matches = append(matches, image)
+			}
+		}
+		items = matches
 	}
 	return ImageListResult{Images: items, Count: len(items)}, nil
 }
@@ -103,7 +129,7 @@ func registerImageTools(s *mcp.Server, deps Deps) {
 		Name:        "user.image.create",
 		Description: "Capture an image from an instance and wait until it is available.",
 	}, createImage)
-	Register(s, deps, Spec{Name: "user.image.list", Description: "List all images owned by the caller."}, listImages)
+	Register(s, deps, Spec{Name: "user.image.list", Description: "List images owned by the caller, optionally filtered by location UUID."}, listImages)
 	Register(s, deps, Spec{Name: "user.image.get", Description: "Get an image by UUID."}, getImage)
 	Register(s, deps, Spec{
 		Name:        "user.image.delete",

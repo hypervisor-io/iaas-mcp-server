@@ -54,7 +54,7 @@ func controlDockerDeployment(ctx context.Context, cl *client.Client, in DockerCo
 
 func registerParityDockerTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.docker_deployment.install", Description: "Install the Docker engine on an instance and wait until enabled."}, installDockerEngine)
-	Register(s, deps, Spec{Name: "user.docker_deployment.retry", Description: "Retry a failed Docker deployment."}, retryDockerDeployment)
-	Register(s, deps, Spec{Name: "user.docker_deployment.check_status", Description: "Refresh a Docker deployment's status from the host."}, checkDockerDeploymentStatus)
-	Register(s, deps, Spec{Name: "user.docker_deployment.control", Description: "Start, stop, or restart a Docker deployment."}, controlDockerDeployment)
+	Register(s, deps, Spec{Name: "user.docker_deployment.retry", Description: "Retry a failed Docker deployment. Active source work returns 409 git_deployment_in_progress; connected Git source rows require git_apps:write and refuse compose retry with 409 git_source_retry_unsupported. Use the Git application deploy workflow for those rows."}, retryDockerDeployment)
+	Register(s, deps, Spec{Name: "user.docker_deployment.check_status", Description: "Refresh a Docker deployment's status from the host. Active source work returns 409 git_deployment_in_progress; connected Git source rows require git_apps:write (403 insufficient_scope)."}, checkDockerDeploymentStatus)
+	Register(s, deps, Spec{Name: "user.docker_deployment.control", Description: "Start, stop, or restart a Docker deployment. Active source work returns 409 git_deployment_in_progress; connected Git source rows require git_apps:write (403 insufficient_scope)."}, controlDockerDeployment)
 }

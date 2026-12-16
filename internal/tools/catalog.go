@@ -66,7 +66,7 @@ type K8sSubnetsInput struct {
 }
 
 func registerCatalogTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.catalog.locations", Description: "List Cloud Service locations (regions)."},
+	Register(s, deps, Spec{Name: "user.catalog.locations", Description: "List Cloud Service locations with UUIDs and slugs."},
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (CatalogListResult, error) {
 			return catalogResult(cl.ListLocations(ctx))
 		})
@@ -92,7 +92,7 @@ func registerCatalogTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, in QueryInput) (CatalogListResult, error) {
 			return catalogResult(cl.SearchK8sVersions(ctx, in.Query))
 		})
-	Register(s, deps, Spec{Name: "user.catalog.k8s_regions", Description: "Search Kubernetes-enabled regions."},
+	Register(s, deps, Spec{Name: "user.catalog.k8s_regions", Description: "Search Kubernetes-enabled regions by name or slug. Check is_available for account access."},
 		func(ctx context.Context, cl *client.Client, in QueryInput) (CatalogListResult, error) {
 			return catalogResult(cl.SearchK8sRegions(ctx, in.Query))
 		})

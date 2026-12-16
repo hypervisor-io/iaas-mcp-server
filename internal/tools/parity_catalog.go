@@ -24,11 +24,11 @@ func registerParityCatalogTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (CatalogListResult, error) {
 			return catalogResult(cl.ListLbPlans(ctx))
 		})
-	Register(s, deps, Spec{Name: "user.catalog.lb_locations", Description: "List load balancer locations."},
+	Register(s, deps, Spec{Name: "user.catalog.lb_locations", Description: "List load balancer locations with UUIDs, slugs and account availability."},
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (CatalogListResult, error) {
 			return catalogResult(cl.ListLbLocations(ctx))
 		})
-	Register(s, deps, Spec{Name: "user.catalog.vpc_locations", Description: "List VPC locations."},
+	Register(s, deps, Spec{Name: "user.catalog.vpc_locations", Description: "List VPC locations with UUIDs, slugs and account availability."},
 		func(ctx context.Context, cl *client.Client, _ EmptyInput) (CatalogListResult, error) {
 			return catalogResult(cl.ListVpcLocations(ctx))
 		})
