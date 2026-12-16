@@ -104,6 +104,7 @@ sample (not exhaustive):
 |-------|---------------|
 | Instances | `user.instance.create`, `user.instance.list`, `user.instance.get`, `user.instance.delete` |
 | VPC networking | `user.vpc.create`, `user.vpc.attach_instance`, `user.nat_gateway.create`, `user.instance_vpc.add_ip` |
+| Custom IPv4 routing | `user.vpc_route_table.create`, `user.vpc_route.create`, `user.vpc_route_table.associate_subnet`, `user.vpc_subnet.effective_routes` ([contract](docs/vpc-route-tables.md)) |
 | Firewall | `user.security_group.create`, `user.security_group.add_rule`, `user.ip_set.create`, `user.static_ip.allocate` |
 | Kubernetes | `user.kubernetes_cluster.create`, `user.kubernetes_node_pool.create`, `user.kubernetes_cluster.kubeconfig`, `user.kubernetes_cluster.upgrade_workers` |
 | Databases | `user.managed_database.create`, `user.managed_database.resize`, `user.db_replica.create`, `user.db_parameter_group.create` |
