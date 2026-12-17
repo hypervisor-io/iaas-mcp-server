@@ -48,6 +48,7 @@ var ipsecNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$`)
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
 type ListVpnIpsecInput struct {
+	ListLimit
 	GatewayID string `json:"gateway_id" jsonschema:"UUID of the VPN gateway"`
 }
 

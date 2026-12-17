@@ -35,7 +35,9 @@ type GetVPCInput struct {
 }
 
 // ListVPCsInput takes no arguments (tenant scope is implicit in the token).
-type ListVPCsInput struct{}
+type ListVPCsInput struct {
+	ListLimit
+}
 
 // AttachInstanceInput attaches an instance to a VPC subnet. All three ids are
 // required, matching the controller's EnableVpcRequest (vpc_id and

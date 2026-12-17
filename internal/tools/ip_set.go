@@ -29,7 +29,9 @@ type GetIPSetInput struct {
 	ID string `json:"id" jsonschema:"UUID of the IP set"`
 }
 
-type ListIPSetsInput struct{}
+type ListIPSetsInput struct {
+	ListLimit
+}
 
 type DeleteIPSetInput struct {
 	ID string `json:"id" jsonschema:"UUID of the IP set to delete"`

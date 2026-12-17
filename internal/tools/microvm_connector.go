@@ -23,7 +23,9 @@ func init() {
 
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
-type ListMicrovmConnectorsInput struct{}
+type ListMicrovmConnectorsInput struct {
+	ListLimit
+}
 
 type ListMicrovmConnectorJobsInput struct{}
 

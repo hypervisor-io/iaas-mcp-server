@@ -18,6 +18,7 @@ func init() {
 }
 
 type BillingInvoiceListInput struct {
+	ListLimit
 	Status string `json:"status,omitempty" jsonschema:"optional status filter: issued, partially_paid, paid, credited, written_off, cancelled or refunded"`
 	Source string `json:"source,omitempty" jsonschema:"optional origin filter: usage (monthly usage invoice) or top_up"`
 }

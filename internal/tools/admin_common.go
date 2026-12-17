@@ -10,6 +10,8 @@ package tools
 type AdminListResult struct {
 	Items []map[string]any `json:"items"`
 	Count int              `json:"count"`
+	// Truncated is true when the item cap was reached, so more rows may exist.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // AdminItemResult is the shared output for admin single-object reads (which

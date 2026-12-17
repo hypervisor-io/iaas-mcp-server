@@ -30,7 +30,9 @@ type GetS3BucketInput struct {
 	ID string `json:"id" jsonschema:"UUID of the bucket"`
 }
 
-type ListS3BucketsInput struct{}
+type ListS3BucketsInput struct {
+	ListLimit
+}
 
 type S3BucketACLInput struct {
 	ID     string `json:"id" jsonschema:"UUID of the bucket"`
@@ -79,7 +81,9 @@ type GetS3AccessKeyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the access key"`
 }
 
-type ListS3AccessKeysInput struct{}
+type ListS3AccessKeysInput struct {
+	ListLimit
+}
 
 type UpdateS3AccessKeyInput struct {
 	ID     string  `json:"id" jsonschema:"UUID of the access key"`

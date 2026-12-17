@@ -22,6 +22,7 @@ func init() {
 }
 
 type ListMicrovmVolumesInput struct {
+	ListLimit
 	SandboxID string `json:"sandbox_id" jsonschema:"UUID of the sandbox"`
 }
 

@@ -80,7 +80,9 @@ type GetVolumeInput struct {
 	ID string `json:"id" jsonschema:"UUID of the volume"`
 }
 
-type ListVolumesInput struct{}
+type ListVolumesInput struct {
+	ListLimit
+}
 
 type AttachVolumeInput struct {
 	ID         string `json:"id" jsonschema:"UUID of the volume"`

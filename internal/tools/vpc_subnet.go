@@ -34,6 +34,7 @@ type GetVPCSubnetInput struct {
 }
 
 type ListVPCSubnetsInput struct {
+	ListLimit
 	VPCID string `json:"vpc_id" jsonschema:"UUID of the parent VPC"`
 }
 

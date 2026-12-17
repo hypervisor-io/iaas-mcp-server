@@ -20,7 +20,9 @@ func init() {
 
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
-type ListMicrovmApiKeysInput struct{}
+type ListMicrovmApiKeysInput struct {
+	ListLimit
+}
 
 type CreateMicrovmApiKeyInput struct {
 	Name string `json:"name" jsonschema:"label identifying the key, max 100 characters"`

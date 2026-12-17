@@ -34,7 +34,9 @@ type GetAlertRuleInput struct {
 	ID string `json:"id" jsonschema:"UUID of the alert rule"`
 }
 
-type ListAlertRulesInput struct{}
+type ListAlertRulesInput struct {
+	ListLimit
+}
 
 type UpdateAlertRuleInput struct {
 	ID               string   `json:"id" jsonschema:"UUID of the alert rule"`

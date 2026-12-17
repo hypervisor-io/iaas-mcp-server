@@ -50,7 +50,9 @@ type GetInstanceInput struct {
 }
 
 // ListInstancesInput takes no arguments (tenant scope is implicit in the token).
-type ListInstancesInput struct{}
+type ListInstancesInput struct {
+	ListLimit
+}
 
 // DeleteInstanceInput is confirm-gated: Confirmation is embedded so the
 // framework refuses the delete unless confirm:true is supplied.

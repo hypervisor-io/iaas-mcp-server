@@ -31,7 +31,9 @@ type GetStaticIPInput struct {
 	ID string `json:"id" jsonschema:"UUID of the static IP"`
 }
 
-type ListStaticIPsInput struct{}
+type ListStaticIPsInput struct {
+	ListLimit
+}
 
 // DeallocateStaticIPInput releases a static IP. Confirm-gated (destructive).
 type DeallocateStaticIPInput struct {

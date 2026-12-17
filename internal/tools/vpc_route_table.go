@@ -23,6 +23,7 @@ import (
 func init() { toolRegistrars = append(toolRegistrars, registerVPCRouteTableTools) }
 
 type VPCRouteTableListInput struct {
+	ListLimit
 	VPCID string `json:"vpc_id" jsonschema:"UUID of the parent VPC"`
 }
 type VPCRouteTableInput struct {

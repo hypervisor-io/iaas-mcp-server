@@ -34,7 +34,7 @@ func adminSetHypervisorMaintenance(ctx context.Context, cl *client.Client, in Ad
 
 func registerAdminHypervisorTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "admin.hypervisor.list", Description: "List all hypervisors (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListHypervisors(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.hypervisor.get", Description: "Get a hypervisor by UUID (admin).", Admin: true},
@@ -56,7 +56,7 @@ func registerAdminHypervisorTools(s *mcp.Server, deps Deps) {
 
 	// Groups.
 	Register(s, deps, Spec{Name: "admin.hypervisor_group.list", Description: "List hypervisor groups (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListHypervisorGroups(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.hypervisor_group.get", Description: "Get a hypervisor group by UUID (admin).", Admin: true},
@@ -70,7 +70,7 @@ func registerAdminHypervisorTools(s *mcp.Server, deps Deps) {
 
 	// Storages.
 	Register(s, deps, Spec{Name: "admin.hypervisor_storage.list", Description: "List hypervisor storages (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListHypervisorStorages(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.hypervisor_storage.get", Description: "Get a hypervisor storage by UUID (admin).", Admin: true},
@@ -80,7 +80,7 @@ func registerAdminHypervisorTools(s *mcp.Server, deps Deps) {
 
 	// Backup storages.
 	Register(s, deps, Spec{Name: "admin.backup_storage.list", Description: "List backup storages (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListBackupStorages(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.backup_storage.get", Description: "Get a backup storage by UUID (admin).", Admin: true},

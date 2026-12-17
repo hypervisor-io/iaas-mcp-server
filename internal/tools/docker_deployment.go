@@ -42,6 +42,7 @@ type GetDockerDeploymentInput struct {
 }
 
 type ListDockerDeploymentsInput struct {
+	ListLimit
 	InstanceID string `json:"instance_id" jsonschema:"UUID of the instance"`
 }
 

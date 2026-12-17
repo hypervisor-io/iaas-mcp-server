@@ -45,7 +45,9 @@ func init() {
 
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
-type ListCertificatesInput struct{}
+type ListCertificatesInput struct {
+	ListLimit
+}
 
 type GetCertificateInput struct {
 	ID string `json:"id" jsonschema:"UUID of the certificate"`

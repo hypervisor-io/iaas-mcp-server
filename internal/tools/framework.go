@@ -160,6 +160,11 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 			ctx = withIdempotencyKey(ctx, key)
 		}
 
+		// Every list call pages through all pages up to the item cap (the
+		// input's limit, else the default); see ListLimit.
+		listCap := listCapOf(in)
+		ctx = client.WithListLimit(ctx, listCap)
+
 		cl, err := deps.TokenSource(ctx)
 		if err != nil {
 			// No/invalid token reached the tool. In production the auth
@@ -171,6 +176,9 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 		out, err := fn(ctx, cl, in)
 		if err != nil {
 			return nil, zero, mapToolError(spec, err)
+		}
+		if t, ok := any(&out).(interface{ capReached(limit int) }); ok {
+			t.capReached(listCap)
 		}
 		return nil, out, nil
 	}

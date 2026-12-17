@@ -42,7 +42,9 @@ type InstanceBackupPolicyIDInput struct {
 	ID string `json:"id" jsonschema:"UUID of the instance backup policy"`
 }
 
-type ListInstanceBackupPoliciesInput struct{}
+type ListInstanceBackupPoliciesInput struct {
+	ListLimit
+}
 
 type DeleteInstanceBackupPolicyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the policy to delete"`
@@ -88,7 +90,9 @@ type DBBackupPolicyIDInput struct {
 	ID string `json:"id" jsonschema:"UUID of the db backup policy"`
 }
 
-type ListDBBackupPoliciesInput struct{}
+type ListDBBackupPoliciesInput struct {
+	ListLimit
+}
 
 type DeleteDBBackupPolicyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the policy to delete"`

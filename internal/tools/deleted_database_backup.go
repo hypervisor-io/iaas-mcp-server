@@ -12,6 +12,7 @@ import (
 // POST /deleted-database-backups/{id}/restore-to-new.
 
 type ListDeletedDatabaseBackupsInput struct {
+	ListLimit
 	DatabaseID string `json:"database_id,omitempty" jsonschema:"optional UUID of the deleted database to list backups of"`
 }
 

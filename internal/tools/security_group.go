@@ -30,7 +30,9 @@ type GetSecurityGroupInput struct {
 	ID string `json:"id" jsonschema:"UUID of the security group"`
 }
 
-type ListSecurityGroupsInput struct{}
+type ListSecurityGroupsInput struct {
+	ListLimit
+}
 
 type DeleteSecurityGroupInput struct {
 	ID string `json:"id" jsonschema:"UUID of the security group to delete"`

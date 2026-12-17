@@ -41,7 +41,9 @@ type GetManagedDatabaseInput struct {
 	ID string `json:"id" jsonschema:"UUID of the managed database"`
 }
 
-type ListManagedDatabasesInput struct{}
+type ListManagedDatabasesInput struct {
+	ListLimit
+}
 
 type DeleteManagedDatabaseInput struct {
 	ID            string `json:"id" jsonschema:"UUID of the managed database to delete"`
@@ -97,7 +99,9 @@ type GetDBParameterGroupInput struct {
 	ID string `json:"id" jsonschema:"UUID of the parameter group"`
 }
 
-type ListDBParameterGroupsInput struct{}
+type ListDBParameterGroupsInput struct {
+	ListLimit
+}
 
 type UpdateDBParameterGroupInput struct {
 	ID         string         `json:"id" jsonschema:"UUID of the parameter group"`

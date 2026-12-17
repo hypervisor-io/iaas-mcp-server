@@ -35,6 +35,7 @@ func init() {
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
 type ListMicrovmsInput struct {
+	ListLimit
 	Search      string            `json:"search,omitempty" jsonschema:"filter by name substring"`
 	State       string            `json:"state,omitempty" jsonschema:"filter by state: creating, running, paused, stopped, killed, error"`
 	ImageID     string            `json:"image_id,omitempty" jsonschema:"filter by image UUID"`

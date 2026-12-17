@@ -15,7 +15,9 @@ func init() {
 	toolRegistrars = append(toolRegistrars, registerParityVPNTools)
 }
 
-type ListVpnGatewaysInput struct{}
+type ListVpnGatewaysInput struct {
+	ListLimit
+}
 
 type VpnGatewayRetryInput struct {
 	ID string `json:"id" jsonschema:"UUID of the VPN gateway to retry"`

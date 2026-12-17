@@ -18,7 +18,7 @@ func init() {
 
 func registerAdminComputeTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "admin.instance.list", Description: "List all instances across the fleet (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListInstances(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.instance.get", Description: "Get any instance by UUID (admin).", Admin: true},
@@ -48,7 +48,7 @@ func registerAdminComputeTools(s *mcp.Server, deps Deps) {
 
 	// Tasks.
 	Register(s, deps, Spec{Name: "admin.task.list", Description: "List platform tasks (admin)." + failureNote, Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListTasks(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.task.get", Description: "Get a task by UUID (admin)." + failureNote, Admin: true},

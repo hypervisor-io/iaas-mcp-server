@@ -26,6 +26,7 @@ const failureNote = " A failed task carries a short plain message and a typed fa
 
 // EmailLogInput is the input of admin.system.email_log.
 type EmailLogInput struct {
+	ListLimit
 	Status string `json:"status,omitempty" jsonschema:"optional delivery status filter: failed, sent or skipped (omit for every row)"`
 }
 
@@ -81,7 +82,7 @@ func adminProcessRdnsRequest(ctx context.Context, cl *client.Client, in AdminRdn
 func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 	// Self-provisioning packs (read).
 	Register(s, deps, Spec{Name: "admin.self_provisioning_pack.list", Description: "List self-provisioning packs (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListSpPacks(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.self_provisioning_pack.get", Description: "Get a self-provisioning pack by UUID (admin).", Admin: true},
@@ -91,7 +92,7 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 
 	// Migrations (read).
 	Register(s, deps, Spec{Name: "admin.migration.list", Description: "List instance migrations (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListMigrations(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.migration.get", Description: "Get a migration by UUID (admin).", Admin: true},
@@ -120,11 +121,11 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 	// a new tagged terraform-provider-iaas release + a go.mod bump - out of
 	// scope for this tool. So only the description is updated (documenting
 	// the current response shape); no input fields were added.
-	Register(s, deps, Spec{Name: "admin.system.admin_logs", Description: "List admin audit logs (admin); returns the full log (no filter params - fetches all pages). Each row now includes a nested target_user {id, email} for the affected customer account, when resolved. For a filtered/bounded export, use the Master admin panel's CSV export instead.", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+	Register(s, deps, Spec{Name: "admin.system.admin_logs", Description: "List admin audit logs (admin); fetches every page up to limit (default 1000, max 5000; truncated:true when the cap was reached). Each row now includes a nested target_user {id, email} for the affected customer account, when resolved. For a filtered/bounded export, use the Master admin panel's CSV export instead.", Admin: true},
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetAdminLogs(ctx))
 		})
-	Register(s, deps, Spec{Name: "admin.system.email_log", Description: "List the outgoing email log (admin). Optional status filter: failed, sent or skipped. Every row carries status (sent for rows written before the field existed; skipped for a client mail held back by the panel's Client emails switch) and error (null for sent rows, a cleaned one-line transport error for failed rows, the switch reason for skipped rows); mailer is the mailer name only. A failed or skipped row has an empty html_body and user_id may be empty or null (the recipient is not a panel user). Fetches all pages: filter by status to keep the answer small.", Admin: true},
+	Register(s, deps, Spec{Name: "admin.system.email_log", Description: "List the outgoing email log (admin). Optional status filter: failed, sent or skipped. Every row carries status (sent for rows written before the field existed; skipped for a client mail held back by the panel's Client emails switch) and error (null for sent rows, a cleaned one-line transport error for failed rows, the switch reason for skipped rows); mailer is the mailer name only. A failed or skipped row has an empty html_body and user_id may be empty or null (the recipient is not a panel user). Fetches every page up to limit (default 1000, max 5000; truncated:true when the cap was reached): filter by status to keep the answer small.", Admin: true},
 		func(ctx context.Context, cl *client.Client, in EmailLogInput) (AdminListResult, error) {
 			status := strings.TrimSpace(in.Status)
 			if status != "" && status != "failed" && status != "sent" && status != "skipped" {
@@ -133,7 +134,7 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 			return adminList(cl.AdminGetEmailLogByStatus(ctx, status))
 		})
 	Register(s, deps, Spec{Name: "admin.system.ip_log", Description: "List the IP audit log (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetIPLog(ctx))
 		})
 
@@ -149,7 +150,7 @@ func registerAdminOpsTools(s *mcp.Server, deps Deps) {
 
 	// Reverse-DNS requests: read + safe approve/reject.
 	Register(s, deps, Spec{Name: "admin.rdns_request.list", Description: "List pending reverse-DNS requests (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListRdnsRequests(ctx))
 		})
 	Register(s, deps, Spec{

@@ -11,6 +11,7 @@ import (
 func init() { toolRegistrars = append(toolRegistrars, registerMicrovmSecretTools) }
 
 type ListMicrovmSecretsInput struct {
+	ListLimit
 	Kind string `json:"kind,omitempty" jsonschema:"env (default), registry, or all"`
 }
 type CreateMicrovmSecretInput struct {

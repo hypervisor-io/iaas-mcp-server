@@ -24,7 +24,9 @@ type GetSSHKeyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the SSH key"`
 }
 
-type ListSSHKeysInput struct{}
+type ListSSHKeysInput struct {
+	ListLimit
+}
 
 type UpdateSSHKeyInput struct {
 	ID       string  `json:"id" jsonschema:"UUID of the SSH key"`

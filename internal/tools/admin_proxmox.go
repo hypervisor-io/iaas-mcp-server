@@ -35,6 +35,7 @@ func init() {
 // AdminNodeIssueListInput optionally filters node issues by status (e.g.
 // "open", "resolved"); omitted returns every status.
 type AdminNodeIssueListInput struct {
+	ListLimit
 	Status string `json:"status,omitempty" jsonschema:"optional status filter (e.g. open, resolved)"`
 }
 
@@ -65,6 +66,7 @@ func adminResolveNodeIssue(ctx context.Context, cl *client.Client, in AdminNodeI
 
 // AdminBackupJobListInput scopes the backup-job list to a hypervisor group.
 type AdminBackupJobListInput struct {
+	ListLimit
 	GroupID string `json:"group_id" jsonschema:"UUID of the hypervisor group"`
 }
 

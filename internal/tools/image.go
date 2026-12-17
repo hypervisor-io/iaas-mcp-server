@@ -31,6 +31,7 @@ type GetImageInput struct {
 }
 
 type ListImagesInput struct {
+	ListLimit
 	LocationID string `json:"location_id,omitempty" jsonschema:"optional location UUID to filter custom images"`
 }
 

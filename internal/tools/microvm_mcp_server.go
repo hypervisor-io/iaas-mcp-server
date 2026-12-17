@@ -10,7 +10,9 @@ import (
 
 func init() { toolRegistrars = append(toolRegistrars, registerMicrovmMcpServerTools) }
 
-type ListMicrovmMcpServersInput struct{}
+type ListMicrovmMcpServersInput struct {
+	ListLimit
+}
 type GetMicrovmMcpServerInput struct {
 	ID string `json:"id" jsonschema:"MCP server UUID"`
 }
