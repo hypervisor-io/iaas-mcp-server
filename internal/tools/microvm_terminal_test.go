@@ -250,10 +250,28 @@ func TestTerminalRead_ATokenNearExpiryIsReplaced(t *testing.T) {
 	}
 }
 
+// TERMINAL-PATH-351: the neutral gateway path is read exactly like the older one, on the path the platform returned.
+func TestTerminalRead_TheNeutralGatewayPathIsAcceptedAndCalledAsReturned(t *testing.T) {
+	f, cs := newTermFixture(t)
+	f.mintURL = func(n string) string { return "ws" + strings.TrimPrefix(n, "http") + "/_terminal/v1" }
+	f.nodeFn = func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"success": true, "session": "main", "epoch": 1, "state": "running", "from": 0, "to": 2, "start_offset": 0, "end_offset": 2, "more": false, "gap": false, "text": "ok"})
+	}
+	res := callTool(t, cs, "user.microvm.terminal_read", map[string]any{"id": "sb-1"})
+	if res.IsError {
+		t.Fatalf("a neutral address was refused: %+v", res)
+	}
+	noTermSecret(t, res)
+	if len(f.reads) != 1 || f.reads[0].path != "/_terminal/v1/sessions/main/output" {
+		t.Fatalf("node calls = %+v", f.reads)
+	}
+}
+
 func TestTerminalRead_AnAddressThatIsNotTheTerminalIsNeverCalled(t *testing.T) {
 	for name, mk := range map[string]func(string) string{
-		"other path": func(n string) string { return "ws" + strings.TrimPrefix(n, "http") + "/other" },
-		"run api":    func(n string) string { return "ws" + strings.TrimPrefix(n, "http") + "/.virtconsole/run/v1" },
+		"other path":        func(n string) string { return "ws" + strings.TrimPrefix(n, "http") + "/other" },
+		"run api":           func(n string) string { return "ws" + strings.TrimPrefix(n, "http") + "/.virtconsole/run/v1" },
+		"neutral lookalike": func(n string) string { return "ws" + strings.TrimPrefix(n, "http") + "/_terminal/v2" },
 		"credentials": func(n string) string {
 			return "ws://user:pw@" + strings.TrimPrefix(n, "http://") + "/.virtconsole/terminal/v1"
 		},
