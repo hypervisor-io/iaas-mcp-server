@@ -64,7 +64,7 @@ func registerAdminHypervisorTools(s *mcp.Server, deps Deps) {
 			return adminItem(cl.AdminGetHypervisorGroup(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.hypervisor_group.hypervisors", Description: "List a group's hypervisors (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetHypervisorGroupHypervisors(ctx, in.ID))
 		})
 

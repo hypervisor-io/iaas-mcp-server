@@ -60,6 +60,7 @@ type IPSetResult struct {
 }
 
 type IPSetListResult struct {
+	ListMeta
 	IPSets []map[string]any `json:"ip_sets"`
 	Count  int              `json:"count"`
 }

@@ -108,6 +108,7 @@ type VolumeResult struct {
 }
 
 type VolumeListResult struct {
+	ListMeta
 	Volumes []map[string]any `json:"volumes"`
 	Count   int              `json:"count"`
 }

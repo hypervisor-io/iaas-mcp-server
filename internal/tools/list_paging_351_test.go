@@ -3,6 +3,7 @@ package tools_test
 import (
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -107,26 +108,127 @@ func TestUserListTools_NamedPaginatorReturnsEveryPage(t *testing.T) {
 	}
 }
 
-func TestListToolSchemasExposeLimit(t *testing.T) {
+// Every tool whose result is a list must take a limit and say truncated. Tools whose array is a part of one object
+// (get, create, update, ...) or a small fixed set are not lists.
+func TestListToolSchemasExposeLimitAndTruncated(t *testing.T) {
+	notLists := regexp.MustCompile(`\.(get|create|update|restart|replace|bulk_add|set_env|attach_instance|delete)$|guest_ips|presets|event_kinds|providers|terminal_sessions`)
 	cs := connectSession(t, http.NewServeMux())
 	res, err := cs.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	missing := []string{}
+	checked := 0
 	for _, tl := range res.Tools {
-		n := tl.Name
-		isList := len(n) > 5 && (n[len(n)-5:] == ".list" || n[len(n)-5:] == "_list")
-		if !isList {
+		out, _ := tl.OutputSchema.(map[string]any)
+		props, _ := out["properties"].(map[string]any)
+		hasArray := false
+		for _, v := range props {
+			m, ok := v.(map[string]any)
+			if !ok {
+				continue
+			}
+			if m["type"] == "array" {
+				hasArray = true
+			}
+			if ts, ok := m["type"].([]any); ok {
+				for _, x := range ts {
+					if x == "array" {
+						hasArray = true
+					}
+				}
+			}
+		}
+		if !hasArray || notLists.MatchString(tl.Name) {
 			continue
 		}
-		props, _ := tl.InputSchema.(map[string]any)["properties"].(map[string]any)
-		if _, ok := props["limit"]; !ok {
-			missing = append(missing, n)
+		checked++
+		in, _ := tl.InputSchema.(map[string]any)["properties"].(map[string]any)
+		if _, ok := in["limit"]; !ok {
+			t.Errorf("%s returns a list but takes no limit", tl.Name)
+		}
+		if _, ok := props["truncated"]; !ok {
+			t.Errorf("%s returns a list but its result has no truncated", tl.Name)
 		}
 	}
-	if len(missing) > 0 {
-		t.Errorf("list tools without a limit argument: %v", missing)
+	if checked < 100 {
+		t.Errorf("only %d list tools found; the check is not looking at the tool set", checked)
+	}
+}
+
+func userInstanceMock(total int, hits *int32, perPages *[]string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /instances", func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(hits, 1)
+		*perPages = append(*perPages, r.URL.Query().Get("per_page"))
+		per := 100
+		page := 1
+		if v := r.URL.Query().Get("page"); v != "" {
+			page, _ = strconv.Atoi(v)
+		}
+		rows := []any{}
+		for i := (page-1)*per + 1; i <= page*per && i <= total; i++ {
+			rows = append(rows, map[string]any{"id": fmt.Sprintf("i-%d", i)})
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"current_page": page, "last_page": (total + per - 1) / per, "total": total, "data": rows})
+	})
+	return mux
+}
+
+func TestUserListTool_CapTruncatesAndAsksForBigPages(t *testing.T) {
+	var hits int32
+	var perPages []string
+	cs := connectSession(t, userInstanceMock(1500, &hits, &perPages))
+	res := callTool(t, cs, "user.instance.list", map[string]any{})
+	var list tools.InstanceListResult
+	unmarshalResult(t, res, &list)
+	if list.Count != 1000 || len(list.Instances) != 1000 || !list.Truncated {
+		t.Fatalf("count=%d rows=%d truncated=%v, want 1000 rows and truncated", list.Count, len(list.Instances), list.Truncated)
+	}
+	for _, p := range perPages {
+		if p != "100" {
+			t.Errorf("per_page = %q, want 100", p)
+		}
+	}
+}
+
+func TestUserListTool_ExactFitIsNotTruncated(t *testing.T) {
+	var hits int32
+	var perPages []string
+	cs := connectSession(t, userInstanceMock(30, &hits, &perPages))
+	res := callTool(t, cs, "user.instance.list", map[string]any{"limit": 30})
+	var list tools.InstanceListResult
+	unmarshalResult(t, res, &list)
+	if list.Count != 30 || list.Truncated {
+		t.Fatalf("count=%d truncated=%v, want 30 and not truncated", list.Count, list.Truncated)
+	}
+	res = callTool(t, cs, "user.instance.list", map[string]any{"limit": 29})
+	list = tools.InstanceListResult{}
+	unmarshalResult(t, res, &list)
+	if list.Count != 29 || !list.Truncated {
+		t.Fatalf("count=%d truncated=%v, want 29 and truncated", list.Count, list.Truncated)
+	}
+}
+
+func TestLogLikeListsDefaultToOneHundred(t *testing.T) {
+	var hits int32
+	cs := connectSession(t, pagedAdminMock(400, &hits))
+	res := callTool(t, cs, "admin.task.list", map[string]any{})
+	var list tools.AdminListResult
+	unmarshalResult(t, res, &list)
+	if list.Count != 100 || !list.Truncated {
+		t.Fatalf("admin.task.list count=%d truncated=%v, want 100 and truncated", list.Count, list.Truncated)
+	}
+	res = callTool(t, cs, "admin.image.list", map[string]any{})
+	list = tools.AdminListResult{}
+	unmarshalResult(t, res, &list)
+	if list.Count != 400 || list.Truncated {
+		t.Fatalf("admin.image.list count=%d truncated=%v, want all 400 under the 1000 default", list.Count, list.Truncated)
+	}
+	res = callTool(t, cs, "admin.task.list", map[string]any{"limit": 250})
+	list = tools.AdminListResult{}
+	unmarshalResult(t, res, &list)
+	if list.Count != 250 {
+		t.Fatalf("admin.task.list limit 250 count=%d", list.Count)
 	}
 }
 

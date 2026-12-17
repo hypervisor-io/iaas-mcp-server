@@ -23,6 +23,7 @@ func init() {
 }
 
 type LBSecurityGroupRulesInput struct {
+	ListLimit
 	LoadBalancerID  string `json:"load_balancer_id" jsonschema:"UUID of the load balancer"`
 	SecurityGroupID string `json:"security_group_id" jsonschema:"UUID of the load balancer's security group"`
 }

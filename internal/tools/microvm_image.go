@@ -88,6 +88,7 @@ type MicrovmImageShowResult struct {
 }
 
 type MicrovmImageListResult struct {
+	ListMeta
 	Images []map[string]any `json:"images"`
 	Count  int              `json:"count"`
 }

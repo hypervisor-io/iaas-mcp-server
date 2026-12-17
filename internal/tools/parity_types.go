@@ -6,8 +6,7 @@ package tools
 type ItemsResult struct {
 	Items []map[string]any `json:"items"`
 	Count int              `json:"count"`
-	// Truncated is true when the item cap was reached, so more rows may exist.
-	Truncated bool `json:"truncated,omitempty"`
+	ListMeta
 }
 
 func itemsResult(items []map[string]any, err error) (ItemsResult, error) {

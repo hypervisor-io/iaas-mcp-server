@@ -28,11 +28,11 @@ func registerAdminNetworkTools(s *mcp.Server, deps Deps) {
 			return adminItem(cl.AdminGetSubnet(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.subnet.ips", Description: "List a subnet's IP addresses (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetSubnetIPs(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.subnet.available_ips", Description: "List a subnet's available IP addresses (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetSubnetAvailableIPs(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.subnet.statistics", Description: "Get a subnet's usage statistics (admin).", Admin: true},

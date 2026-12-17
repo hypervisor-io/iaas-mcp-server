@@ -52,6 +52,7 @@ type NotificationChannelResult struct {
 }
 
 type NotificationChannelListResult struct {
+	ListMeta
 	Channels []map[string]any `json:"channels"`
 	Count    int              `json:"count"`
 }

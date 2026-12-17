@@ -61,6 +61,7 @@ type ProjectResult struct {
 }
 
 type ProjectListResult struct {
+	ListMeta
 	Projects []map[string]any `json:"projects"`
 	Count    int              `json:"count"`
 }

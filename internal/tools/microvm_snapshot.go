@@ -68,6 +68,7 @@ type MicrovmSnapshotResult struct {
 }
 
 type MicrovmSnapshotListResult struct {
+	ListMeta
 	Snapshots []map[string]any `json:"snapshots"`
 	Count     int              `json:"count"`
 }

@@ -45,7 +45,7 @@ func TestDeletedDatabaseBackupTools(t *testing.T) {
 	if res.IsError || !strings.Contains(resultText(t, res), "restoring") {
 		t.Fatalf("restore: %s", resultText(t, res))
 	}
-	want := []string{"list database_id=db1", "delete b1", "restore b1"}
+	want := []string{"list database_id=db1&per_page=100", "delete b1", "restore b1"}
 	if strings.Join(seen, "|") != strings.Join(want, "|") {
 		t.Errorf("seen=%v want=%v", seen, want)
 	}

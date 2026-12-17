@@ -37,6 +37,7 @@ type MicrovmSecretResult struct {
 	Secret map[string]any `json:"secret"`
 }
 type MicrovmSecretListResult struct {
+	ListMeta
 	Secrets []map[string]any `json:"secrets"`
 	Count   int              `json:"count"`
 }

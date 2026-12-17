@@ -47,6 +47,7 @@ type SnapshotActionInput struct {
 
 // SnapshotListResult wraps the instance's PVE snapshot list plus its count.
 type SnapshotListResult struct {
+	ListMeta
 	Snapshots []map[string]any `json:"snapshots"`
 	Count     int              `json:"count"`
 }

@@ -50,6 +50,7 @@ type UserScriptResult struct {
 }
 
 type UserScriptListResult struct {
+	ListMeta
 	Scripts []map[string]any `json:"scripts"`
 	Count   int              `json:"count"`
 }

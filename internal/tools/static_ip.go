@@ -46,6 +46,7 @@ type StaticIPResult struct {
 }
 
 type StaticIPListResult struct {
+	ListMeta
 	StaticIPs []map[string]any `json:"static_ips"`
 	Count     int              `json:"count"`
 }

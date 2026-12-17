@@ -116,6 +116,7 @@ func disableWaf(ctx context.Context, cl *client.Client, in DisableWafInput) (OKR
 // here rather than redeclared.
 
 type ListWafRulesInput struct {
+	ListLimit
 	LoadBalancerID string `json:"load_balancer_id" jsonschema:"UUID of the load balancer"`
 }
 
@@ -255,6 +256,7 @@ func registerWafTools(s *mcp.Server, deps Deps) {
 // but MCP-covered, per api-manifest.json.
 
 type QueryWafEventsInput struct {
+	ListLimit
 	LoadBalancerID string `json:"load_balancer_id" jsonschema:"UUID of the load balancer"`
 	From           string `json:"from,omitempty" jsonschema:"ISO-8601 lower time bound"`
 	To             string `json:"to,omitempty" jsonschema:"ISO-8601 upper time bound"`

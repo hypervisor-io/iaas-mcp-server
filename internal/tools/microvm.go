@@ -161,8 +161,10 @@ type DeleteMicrovmInput struct {
 
 type GetMicrovmLogsInput struct {
 	ID    string `json:"id" jsonschema:"UUID of the microVM"`
-	Limit int    `json:"limit,omitempty" jsonschema:"max log lines, server default 1000"`
+	Limit int    `json:"limit,omitempty" jsonschema:"max log lines (default 100, maximum 5000); the result carries truncated:true when the microVM has more"`
 }
+
+func (in GetMicrovmLogsInput) listLimit() int { return in.Limit }
 
 type MicrovmResult struct {
 	Microvm map[string]any `json:"microvm"`
@@ -180,6 +182,7 @@ type MicrovmShowResult struct {
 }
 
 type MicrovmListResult struct {
+	ListMeta
 	Microvms []map[string]any `json:"microvms"`
 	Count    int              `json:"count"`
 }
@@ -197,6 +200,7 @@ type MicrovmDomainResult struct {
 }
 
 type MicrovmLogsResult struct {
+	ListMeta
 	Lines []map[string]any `json:"lines"`
 }
 

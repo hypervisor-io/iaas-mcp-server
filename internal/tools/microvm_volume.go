@@ -49,6 +49,7 @@ type MicrovmVolumeResult struct {
 }
 
 type MicrovmVolumeListResult struct {
+	ListMeta
 	Volumes []map[string]any `json:"volumes"`
 	Count   int              `json:"count"`
 }

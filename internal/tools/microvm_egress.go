@@ -157,6 +157,7 @@ func clearMicrovmEgress(ctx context.Context, cl *client.Client, in ClearMicrovmE
 
 // MicrovmEgressLogInput reads one page of a sandbox's refusal log.
 type MicrovmEgressLogInput struct {
+	ListLimit
 	ID      string `json:"id" jsonschema:"UUID of the sandbox (microVM)"`
 	Layer   string `json:"layer,omitempty" jsonschema:"only dns (refused host name lookups) or only packet (dropped connections)"`
 	Class   string `json:"class,omitempty" jsonschema:"only entries of this class: default, rule, floor, private, dns_name_denied, dns_cname_denied, dns_floor_stripped, dns_set_full, dns_malformed or suppressed"`
@@ -170,6 +171,7 @@ type MicrovmEgressLogInput struct {
 
 // MicrovmEgressLogResult is one page of refusals, newest first.
 type MicrovmEgressLogResult struct {
+	ListMeta
 	// Events are aggregates: layer (dns or packet), class, rule (a rule id,
 	// default, or floor:<category>), destination (a host name or an address;
 	// null with withheld true for a platform network), protocol, port, qtype,

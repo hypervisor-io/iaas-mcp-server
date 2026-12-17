@@ -17,6 +17,7 @@ type ListDeletedDatabaseBackupsInput struct {
 }
 
 type DeletedDatabaseBackupListResult struct {
+	ListMeta
 	Backups []map[string]any `json:"backups"`
 	Count   int              `json:"count"`
 }

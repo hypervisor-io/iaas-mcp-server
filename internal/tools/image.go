@@ -45,6 +45,7 @@ type ImageResult struct {
 }
 
 type ImageListResult struct {
+	ListMeta
 	Images []map[string]any `json:"images"`
 	Count  int              `json:"count"`
 }

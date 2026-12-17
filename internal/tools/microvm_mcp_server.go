@@ -56,6 +56,7 @@ type MicrovmMcpServerResult struct {
 	Server map[string]any `json:"server"`
 }
 type MicrovmMcpServerListResult struct {
+	ListMeta
 	Servers []map[string]any `json:"servers"`
 	Count   int              `json:"count"`
 }

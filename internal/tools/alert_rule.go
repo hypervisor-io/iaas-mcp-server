@@ -60,6 +60,7 @@ type AlertRuleResult struct {
 }
 
 type AlertRuleListResult struct {
+	ListMeta
 	AlertRules []map[string]any `json:"alert_rules"`
 	Count      int              `json:"count"`
 }

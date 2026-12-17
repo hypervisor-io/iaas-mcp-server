@@ -34,6 +34,7 @@ type DeleteMicrovmApiKeyInput struct {
 }
 
 type MicrovmApiKeyListResult struct {
+	ListMeta
 	Keys  []map[string]any `json:"keys"`
 	Count int              `json:"count"`
 }

@@ -55,6 +55,7 @@ type DnsZoneResult struct {
 }
 
 type DnsZoneListResult struct {
+	ListMeta
 	Zones []map[string]any `json:"zones"`
 	Count int              `json:"count"`
 }

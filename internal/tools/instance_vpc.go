@@ -24,6 +24,7 @@ type InstanceVpcDisableInput struct {
 }
 
 type InstanceVpcListInput struct {
+	ListLimit
 	InstanceID string `json:"instance_id" jsonschema:"UUID of the instance"`
 }
 
@@ -54,6 +55,7 @@ type VpcIPResult struct {
 }
 
 type VpcIPListResult struct {
+	ListMeta
 	IPs   []map[string]any `json:"ips"`
 	Count int              `json:"count"`
 }

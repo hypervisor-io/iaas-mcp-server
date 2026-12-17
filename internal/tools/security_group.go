@@ -78,6 +78,7 @@ type SecurityGroupResult struct {
 }
 
 type SecurityGroupListResult struct {
+	ListMeta
 	SecurityGroups []map[string]any `json:"security_groups"`
 	Count          int              `json:"count"`
 }

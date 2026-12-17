@@ -179,7 +179,7 @@ func TestMicrovmSnapshot_ListAndGet(t *testing.T) {
 	if list.Count != 2 || len(list.Snapshots) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
-	if mock.calls[0] != "GET /microvm/snapshots?sandbox_id=vm-1&status=ready" {
+	if mock.calls[0] != "GET /microvm/snapshots?per_page=100&sandbox_id=vm-1&status=ready" {
 		t.Fatalf("request = %s", mock.calls[0])
 	}
 

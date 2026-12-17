@@ -128,6 +128,7 @@ type RemoteSettingsVpnIpsecInput struct {
 }
 
 type VpnIpsecListResult struct {
+	ListMeta
 	Connections []map[string]any `json:"connections"`
 	// Gateway is the gateway IPsec state: install state, apply state, generations.
 	Gateway map[string]any `json:"gateway,omitempty"`

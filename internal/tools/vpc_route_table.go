@@ -76,6 +76,7 @@ type VPCRouteTableResult struct {
 	Available  *bool          `json:"available,omitempty"`
 }
 type VPCRouteTableListResult struct {
+	ListMeta
 	RouteTables []map[string]any `json:"route_tables"`
 	Count       int              `json:"count"`
 	Available   *bool            `json:"available,omitempty"`

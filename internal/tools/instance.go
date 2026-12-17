@@ -68,6 +68,7 @@ type InstanceResult struct {
 
 // InstanceListResult wraps the instance list plus its count.
 type InstanceListResult struct {
+	ListMeta
 	Instances []map[string]any `json:"instances"`
 	Count     int              `json:"count"`
 }

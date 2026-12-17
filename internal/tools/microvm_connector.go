@@ -27,7 +27,9 @@ type ListMicrovmConnectorsInput struct {
 	ListLimit
 }
 
-type ListMicrovmConnectorJobsInput struct{}
+type ListMicrovmConnectorJobsInput struct {
+	ListLimit
+}
 
 // CreateGithubMicrovmConnectorInput creates a github_app connector from an
 // existing GitHub App git source (see GitSource) that already has an
@@ -83,6 +85,7 @@ type DeleteMicrovmConnectorInput struct {
 // MicrovmConnectorListResult is the flattened INDEX envelope: the
 // connectors plus the create-context catalog the API returns alongside them.
 type MicrovmConnectorListResult struct {
+	ListMeta
 	Connectors          []map[string]any `json:"connectors"`
 	Count               int              `json:"count"`
 	Plans               []map[string]any `json:"plans"`
@@ -93,6 +96,7 @@ type MicrovmConnectorListResult struct {
 }
 
 type MicrovmConnectorJobListResult struct {
+	ListMeta
 	Jobs  []map[string]any `json:"jobs"`
 	Count int              `json:"count"`
 }

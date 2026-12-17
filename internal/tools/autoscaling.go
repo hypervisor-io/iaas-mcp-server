@@ -67,6 +67,7 @@ type AutoscalingGroupResult struct {
 }
 
 type AutoscalingGroupListResult struct {
+	ListMeta
 	Groups []map[string]any `json:"groups"`
 	Count  int              `json:"count"`
 }

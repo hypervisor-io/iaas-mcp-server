@@ -26,19 +26,19 @@ func registerAdminComputeTools(s *mcp.Server, deps Deps) {
 			return adminItem(cl.AdminGetInstance(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.instance.list_by_user", Description: "List a user's instances (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminUserIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminUserIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListUserInstances(ctx, in.UserID))
 		})
 	Register(s, deps, Spec{Name: "admin.instance.backups", Description: "List an instance's backups (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetInstanceBackups(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.instance.ips", Description: "List an instance's IP addresses (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetInstanceIPs(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.instance.disks", Description: "List an instance's disks (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, in AdminIDInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, in AdminIDListInput) (AdminListResult, error) {
 			return adminList(cl.AdminGetInstanceDisks(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.instance.metrics", Description: "Get an instance's metrics (admin).", Admin: true},

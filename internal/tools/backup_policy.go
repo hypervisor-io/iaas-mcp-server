@@ -61,6 +61,7 @@ type BackupPolicyResult struct {
 }
 
 type BackupPolicyListResult struct {
+	ListMeta
 	Policies []map[string]any `json:"policies"`
 	Count    int              `json:"count"`
 }

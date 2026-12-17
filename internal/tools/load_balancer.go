@@ -54,6 +54,7 @@ type LoadBalancerResult struct {
 }
 
 type LoadBalancerListResult struct {
+	ListMeta
 	LoadBalancers []map[string]any `json:"load_balancers"`
 	Count         int              `json:"count"`
 }

@@ -88,6 +88,7 @@ type KubernetesClusterResult struct {
 }
 
 type KubernetesClusterListResult struct {
+	ListMeta
 	Clusters []map[string]any `json:"clusters"`
 	Count    int              `json:"count"`
 }
@@ -159,6 +160,7 @@ type K8sNodePoolResult struct {
 }
 
 type K8sNodePoolListResult struct {
+	ListMeta
 	Pools []map[string]any `json:"pools"`
 	Count int              `json:"count"`
 }
@@ -199,6 +201,7 @@ type K8sSslCertResult struct {
 }
 
 type K8sSslCertListResult struct {
+	ListMeta
 	Certificates []map[string]any `json:"certificates"`
 	Count        int              `json:"count"`
 }
@@ -245,6 +248,7 @@ type K8sSgRuleResult struct {
 }
 
 type K8sSgRuleListResult struct {
+	ListMeta
 	Rules []map[string]any `json:"rules"`
 	Count int              `json:"count"`
 }

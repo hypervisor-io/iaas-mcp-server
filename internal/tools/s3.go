@@ -51,6 +51,7 @@ type S3BucketKeyInput struct {
 }
 
 type ListS3BucketKeysInput struct {
+	ListLimit
 	BucketID string `json:"bucket_id" jsonschema:"UUID of the bucket"`
 }
 
@@ -62,11 +63,13 @@ type S3BucketResult struct {
 }
 
 type S3BucketListResult struct {
+	ListMeta
 	Buckets []map[string]any `json:"buckets"`
 	Count   int              `json:"count"`
 }
 
 type S3BucketKeyListResult struct {
+	ListMeta
 	Keys  []map[string]any `json:"keys"`
 	Count int              `json:"count"`
 }
@@ -103,6 +106,7 @@ type S3AccessKeyResult struct {
 }
 
 type S3AccessKeyListResult struct {
+	ListMeta
 	AccessKeys []map[string]any `json:"access_keys"`
 	Count      int              `json:"count"`
 }

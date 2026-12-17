@@ -134,6 +134,7 @@ type ReplaceCertificateResult struct {
 }
 
 type CertificateListResult struct {
+	ListMeta
 	Certificates []map[string]any `json:"certificates"`
 	Count        int              `json:"count"`
 }

@@ -55,6 +55,7 @@ type VPCResult struct {
 
 // VPCListResult wraps the VPC list plus its count.
 type VPCListResult struct {
+	ListMeta
 	VPCs  []map[string]any `json:"vpcs"`
 	Count int              `json:"count"`
 }

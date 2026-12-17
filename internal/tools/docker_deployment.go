@@ -57,6 +57,7 @@ type DockerDeploymentResult struct {
 }
 
 type DockerDeploymentListResult struct {
+	ListMeta
 	Deployments []map[string]any `json:"deployments"`
 	Count       int              `json:"count"`
 }

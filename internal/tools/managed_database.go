@@ -70,6 +70,7 @@ type ManagedDatabaseResult struct {
 }
 
 type ManagedDatabaseListResult struct {
+	ListMeta
 	Databases []map[string]any `json:"databases"`
 	Count     int              `json:"count"`
 }
@@ -119,6 +120,7 @@ type DBParameterGroupResult struct {
 }
 
 type DBParameterGroupListResult struct {
+	ListMeta
 	ParameterGroups []map[string]any `json:"parameter_groups"`
 	Count           int              `json:"count"`
 }

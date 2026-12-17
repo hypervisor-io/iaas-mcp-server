@@ -41,7 +41,7 @@ func registerAdminCatalogTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListISOs(ctx))
 		})
-	Register(s, deps, Spec{Name: "admin.image.list", Description: "List images (admin). Returns every page up to limit (default 1000, max 5000; truncated:true when the cap was reached). By default only the enabled platform catalog is listed (public and ownerless images, not customer images); pass scope=all for every image the admin panel lists, private customer images and disabled ones included, enabled=0|1|all to filter on the enabled flag, search for a name, distro or version substring, purpose (one value, or user for customer images) and distro to narrow it.", Admin: true},
+	Register(s, deps, Spec{Name: "admin.image.list", Description: "List images (admin). Returns every page up to limit (default 1000, max 5000; truncated:true when more rows exist). By default only the enabled platform catalog is listed (public and ownerless images, not customer images); pass scope=all for every image the admin panel lists, private customer images and disabled ones included, enabled=0|1|all to filter on the enabled flag, search for a name, distro or version substring, purpose (one value, or user for customer images) and distro to narrow it.", Admin: true},
 		func(ctx context.Context, cl *client.Client, in AdminImageListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListImagesFiltered(ctx, client.AdminImageFilter{
 				Purpose: in.Purpose, Distro: in.Distro, Scope: in.Scope, Enabled: in.Enabled, Search: in.Search, UserID: in.UserID,

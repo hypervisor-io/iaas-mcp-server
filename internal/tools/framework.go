@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sync"
 	"sync/atomic"
 
@@ -162,8 +163,14 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 
 		// Every list call pages through all pages up to the item cap (the
 		// input's limit, else the default); see ListLimit.
-		listCap := listCapOf(in)
-		ctx = client.WithListLimit(ctx, listCap)
+		// A list-like tool (its result can say truncated) pages through every page, 100 rows at a time, up to the
+		// item cap. The client is asked for one row more than the cap so an exact fit is not reported as truncated.
+		listCap := 0
+		if isListResult(reflect.TypeOf(zero)) {
+			listCap = listCapOf(in, spec.Name)
+			ctx = client.WithListLimit(ctx, listCap+1)
+			ctx = client.WithListPageSize(ctx, 100)
+		}
 
 		cl, err := deps.TokenSource(ctx)
 		if err != nil {
@@ -177,8 +184,8 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 		if err != nil {
 			return nil, zero, mapToolError(spec, err)
 		}
-		if t, ok := any(&out).(interface{ capReached(limit int) }); ok {
-			t.capReached(listCap)
+		if listCap > 0 {
+			applyListCap(&out, listCap)
 		}
 		return nil, out, nil
 	}

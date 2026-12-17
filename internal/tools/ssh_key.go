@@ -44,6 +44,7 @@ type SSHKeyResult struct {
 }
 
 type SSHKeyListResult struct {
+	ListMeta
 	SSHKeys []map[string]any `json:"ssh_keys"`
 	Count   int              `json:"count"`
 }
