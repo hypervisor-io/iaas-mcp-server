@@ -106,7 +106,7 @@ func (d Deps) terminalSessionFor(ctx context.Context, cl *client.Client, sandbox
 			return s, key, nil
 		}
 	}
-	out, err := cl.MintMicrovmTerminal(ctx, sandboxID, client.MicrovmTerminalRequest{Mode: "viewer", Session: session, TTLSeconds: terminalTokenTTL})
+	out, err := cl.MintMicrovmTerminal(ctx, sandboxID, client.MicrovmTerminalRequest{Mode: "viewer", Session: session, TTLSeconds: terminalTokenTTL, NeutralPath: true})
 	if err != nil {
 		return runSession{}, key, err
 	}

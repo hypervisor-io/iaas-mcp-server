@@ -161,7 +161,7 @@ func (d Deps) runSessionFor(ctx context.Context, cl *client.Client, sandboxID st
 			return s, key, nil
 		}
 	}
-	out, err := cl.MintMicrovmAccess(ctx, sandboxID, client.MicrovmAccessRequest{Scopes: scopes, TTLSeconds: 900})
+	out, err := cl.MintMicrovmAccess(ctx, sandboxID, client.MicrovmAccessRequest{Scopes: scopes, TTLSeconds: 900, NeutralPath: true})
 	if err != nil {
 		return runSession{}, key, err
 	}

@@ -210,7 +210,7 @@ func listMicrovms(ctx context.Context, cl *client.Client, in ListMicrovmsInput) 
 }
 
 func getMicrovm(ctx context.Context, cl *client.Client, in GetMicrovmInput) (MicrovmShowResult, error) {
-	env, err := cl.GetMicrovm(ctx, in.ID)
+	env, err := cl.GetMicrovmNeutral(ctx, in.ID)
 	if err != nil {
 		return MicrovmShowResult{}, err
 	}

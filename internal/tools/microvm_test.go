@@ -342,7 +342,9 @@ func TestMicrovm_CreateOtherValidationErrorIsNotRetried(t *testing.T) {
 // output unchanged, and the tool description documents them.
 func TestMicrovm_GetCarriesResumeFieldsAndDescribesThem(t *testing.T) {
 	mux := http.NewServeMux()
+	var rawQuery string
 	mux.HandleFunc("GET /microvm/vm/vm-resume", func(w http.ResponseWriter, r *http.Request) {
+		rawQuery = r.URL.RawQuery
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success": true,
 			"microvm": map[string]any{
@@ -358,6 +360,9 @@ func TestMicrovm_GetCarriesResumeFieldsAndDescribesThem(t *testing.T) {
 	res := callTool(t, cs, "user.microvm.get", map[string]any{"id": "vm-resume"})
 	var got tools.MicrovmShowResult
 	unmarshalResult(t, res, &got)
+	if rawQuery != "neutral_path=1" {
+		t.Errorf("the sandbox read must ask for the neutral run base, query = %q", rawQuery)
+	}
 	if got.Microvm["last_resume_mode"] != "fresh_boot" || got.Microvm["last_resume_reason"] != "snapshot_missing" || got.Microvm["last_resumed_at"] == nil {
 		t.Errorf("resume fields lost: %v", got.Microvm)
 	}

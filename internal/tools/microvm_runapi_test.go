@@ -159,6 +159,9 @@ func TestExec_MintsOnceCachesAndNeverLeaksTheToken(t *testing.T) {
 	if sc, _ := f.mints[0]["scopes"].([]any); len(sc) != 1 || sc[0] != "exec" {
 		t.Fatalf("scopes = %v", f.mints[0]["scopes"])
 	}
+	if f.mints[0]["neutral_path"] != true {
+		t.Fatalf("the access mint must ask for the neutral run base: %v", f.mints[0])
+	}
 	c := f.calls()
 	if len(c) != 2 || c[0].path != "/.virtconsole/run/v1/commands" || c[0].query != "stream=false" || !strings.HasPrefix(c[0].auth, "Bearer v1.k9.SECRET") {
 		t.Fatalf("node calls = %+v", c)

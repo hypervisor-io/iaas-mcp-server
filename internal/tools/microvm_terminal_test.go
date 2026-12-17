@@ -133,7 +133,7 @@ func TestTerminalRead_MintsAViewerTokenOnceAndReadsTheTailWithoutLeakingIt(t *te
 	if len(f.mints) != 1 {
 		t.Fatalf("mints = %d, want 1 (cached until 30 s before it expires)", len(f.mints))
 	}
-	if f.mints[0]["mode"] != "viewer" || f.mints[0]["session"] != "main" || f.mints[0]["ttl_seconds"] != float64(900) {
+	if f.mints[0]["mode"] != "viewer" || f.mints[0]["session"] != "main" || f.mints[0]["ttl_seconds"] != float64(900) || f.mints[0]["neutral_path"] != true {
 		t.Fatalf("mint body = %v: the token must be a viewer token, it can never type", f.mints[0])
 	}
 	r := f.reads
