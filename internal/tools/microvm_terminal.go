@@ -31,7 +31,7 @@ import (
 // (ANSI sequences and control characters removed) and the result carries untrusted_output:true.
 
 const (
-	terminalPathPrefix  = "/.virtconsole/terminal/v1"
+	terminalPathPrefix = "/.virtconsole/terminal/v1"
 	// terminalPathNeutral is the same gateway without the platform name (TERMINAL-PATH-351). The platform returns
 	// it only to a caller that asks for it; this server does not yet, but accepts it so a later change or a
 	// platform default cannot break the read. The node path called is the one the platform returned.
