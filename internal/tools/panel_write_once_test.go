@@ -131,3 +131,23 @@ func TestMigrateRejectsBandwidthLimitAboveInt64(t *testing.T) {
 		t.Fatalf("maximum bwlimit refused: %v", err)
 	}
 }
+
+func TestSingleWriteRetryAfterCapsOverflow(t *testing.T) {
+	now := time.Date(2026, 12, 18, 18, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		header string
+		want   time.Duration
+	}{
+		{"18446744073709551616", 24 * time.Hour},
+		{"99999999999999999999999", 24 * time.Hour},
+		{"100000", 24 * time.Hour},
+		{"17", 17 * time.Second},
+		{"123abc", 0},
+		{"-5", 0},
+		{"", 0},
+	} {
+		if got := singleWriteRetryAfter(tc.header, now); got != tc.want {
+			t.Errorf("singleWriteRetryAfter(%q) = %v, want %v", tc.header, got, tc.want)
+		}
+	}
+}

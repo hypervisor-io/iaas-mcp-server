@@ -180,12 +180,28 @@ func panelResponseError(resp *http.Response, body []byte) error {
 	return apiErr
 }
 
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // Match the shared client's cap for both delta seconds and an HTTP date.
 func singleWriteRetryAfter(header string, now time.Time) time.Duration {
 	const limit = 24 * time.Hour
 	v := strings.TrimSpace(header)
-	if n, err := strconv.ParseUint(v, 10, 64); err == nil {
-		return time.Duration(min(n, uint64(limit/time.Second))) * time.Second
+	if isAllDigits(v) {
+		n, err := strconv.ParseUint(v, 10, 64)
+		if err != nil || n > uint64(limit/time.Second) {
+			return limit
+		}
+		return time.Duration(n) * time.Second
 	}
 	if t, err := http.ParseTime(v); err == nil {
 		return min(limit, max(time.Duration(0), t.Sub(now)))
