@@ -12,8 +12,8 @@ import (
 // pass every field through; nothing is dropped or coerced, null stays null.
 func TestAdminHypervisorTLSFieldsPassthrough(t *testing.T) {
 	want := map[string]any{
-		"tls_rotated_at":     "2026-12-01T10:00:00+00:00",
-		"tls_expires_at":     "2027-03-01T08:30:00+00:00",
+		"tls_rotated_at":     "2026-12-01T10:00:00.000000Z",
+		"tls_expires_at":     "2027-03-01T08:30:00.000000Z",
 		"signature_enforced": true,
 	}
 	for _, tc := range []struct {
