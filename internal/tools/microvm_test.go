@@ -125,7 +125,8 @@ func microvmMock() http.Handler {
 	})
 
 	mux.HandleFunc("GET /microvm/vm/{id}/logs", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "lines": []any{map[string]any{"line": "booted"}}})
+		since := r.URL.Query().Get("since")
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "log": "booted\nready\nserving " + since + "\n", "offset": 42})
 	})
 	mux.HandleFunc("GET /microvm/vm/{id}/metrics", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "metrics": map[string]any{"cpu_pct": 1.5}})
@@ -467,8 +468,15 @@ func TestMicrovm_ListGetAndLifecycleActions(t *testing.T) {
 	res = callTool(t, cs, "user.microvm.logs", map[string]any{"id": "vm-1"})
 	var logs tools.MicrovmLogsResult
 	unmarshalResult(t, res, &logs)
-	if len(logs.Lines) != 1 {
-		t.Errorf("logs lines = %v, want 1 entry", logs.Lines)
+	if logs.Log != "booted\nready\nserving \n" || logs.Offset != 42 || logs.Truncated {
+		t.Errorf("logs = %+v, want the panel's log text and offset 42", logs)
+	}
+
+	res = callTool(t, cs, "user.microvm.logs", map[string]any{"id": "vm-1", "since": 7, "limit": 2})
+	logs = tools.MicrovmLogsResult{}
+	unmarshalResult(t, res, &logs)
+	if logs.Log != "ready\nserving 7\n" || !logs.Truncated || logs.Offset != 42 {
+		t.Errorf("logs with since+limit = %+v, want last 2 lines, truncated, offset 42", logs)
 	}
 
 	res = callTool(t, cs, "user.microvm.metrics", map[string]any{"id": "vm-1"})

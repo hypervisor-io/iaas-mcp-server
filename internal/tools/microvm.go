@@ -161,10 +161,9 @@ type DeleteMicrovmInput struct {
 
 type GetMicrovmLogsInput struct {
 	ID    string `json:"id" jsonschema:"UUID of the microVM"`
-	Limit int    `json:"limit,omitempty" jsonschema:"max log lines (default 100, maximum 5000); the result carries truncated:true when the microVM has more"`
+	Since int64  `json:"since,omitempty" jsonschema:"byte offset to read from (default 0, the start); pass the previous answer's offset to read only new output"`
+	Limit int    `json:"limit,omitempty" jsonschema:"return only the last this many lines of the text read (default: all of it); the result carries truncated:true when earlier lines were left out"`
 }
-
-func (in GetMicrovmLogsInput) listLimit() int { return in.Limit }
 
 type MicrovmResult struct {
 	Microvm map[string]any `json:"microvm"`
@@ -199,9 +198,12 @@ type MicrovmDomainResult struct {
 	Domain map[string]any `json:"domain"`
 }
 
+// MicrovmLogsResult is the panel's answer: the console/agent log text from since, and the byte offset to pass back
+// as since to read what comes next. The panel returns text, not a line list.
 type MicrovmLogsResult struct {
-	ListMeta
-	Lines []map[string]any `json:"lines"`
+	Log       string `json:"log"`
+	Offset    int64  `json:"offset"`
+	Truncated bool   `json:"truncated,omitempty" jsonschema:"true when limit left earlier lines out of log"`
 }
 
 // ── handlers ────────────────────────────────────────────────────────────────
@@ -547,11 +549,20 @@ func removeMicrovmDomain(ctx context.Context, cl *client.Client, in RemoveMicrov
 }
 
 func getMicrovmLogs(ctx context.Context, cl *client.Client, in GetMicrovmLogsInput) (MicrovmLogsResult, error) {
-	lines, err := cl.GetMicrovmLogs(ctx, in.ID, in.Limit)
+	log, offset, err := cl.GetMicrovmLogs(ctx, in.ID, in.Since)
 	if err != nil {
 		return MicrovmLogsResult{}, err
 	}
-	return MicrovmLogsResult{Lines: lines}, nil
+	res := MicrovmLogsResult{Log: log, Offset: offset}
+	if in.Limit > 0 {
+		trimmed := strings.TrimSuffix(log, "\n")
+		lines := strings.Split(trimmed, "\n")
+		if len(lines) > in.Limit {
+			res.Log = strings.Join(lines[len(lines)-in.Limit:], "\n") + "\n"
+			res.Truncated = true
+		}
+	}
+	return res, nil
 }
 
 func getMicrovmMetrics(ctx context.Context, cl *client.Client, in GetMicrovmInput) (map[string]any, error) {
@@ -581,7 +592,7 @@ func registerMicrovmTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.microvm.set_env", Description: "Replace the microVM's environment variables wholesale. Returns only the merged key names, never values."}, setMicrovmEnv)
 	Register(s, deps, Spec{Name: "user.microvm.domain_add", Description: "Attach a custom hostname to a microVM for HTTP ingress."}, addMicrovmDomain)
 	Register(s, deps, Spec{Name: "user.microvm.domain_remove", Description: "Detach a custom hostname. Traffic to it stops immediately. DESTRUCTIVE: requires \"confirm\": true.", Destructive: true}, removeMicrovmDomain)
-	Register(s, deps, Spec{Name: "user.microvm.logs", Description: "Get recent console/agent log lines for a microVM."}, getMicrovmLogs)
+	Register(s, deps, Spec{Name: "user.microvm.logs", Description: "Read the console/agent log of a microVM from a byte offset (since). Returns log (text) and offset: pass the offset back as since to poll for new output. limit keeps only the last N lines of what was read."}, getMicrovmLogs)
 	Register(s, deps, Spec{Name: "user.microvm.metrics", Description: "Get a current point-in-time CPU/memory/disk usage snapshot for a microVM."}, getMicrovmMetrics)
 	Register(s, deps, Spec{Name: "user.microvm.delete", Description: "Kill (if running) and permanently delete a microVM, releasing its IPs, VPC interfaces and disks. A mapped static IP is released back to allocated, never freed to another account. DESTRUCTIVE: requires \"confirm\": true.", Destructive: true}, deleteMicrovm)
 }
