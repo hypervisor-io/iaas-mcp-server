@@ -215,6 +215,17 @@ func mapToolError(spec Spec, err error) error {
 // gateway chargeback (HTTP 403, or 422 on a billed create).
 const reasonAccountLocked = "account_locked"
 
+// Typed 503 refusals of a VPC create or a subnet create on a Proxmox location.
+//
+//   - vpc_network_unavailable: the location cannot take the network (a lasting
+//     refusal, for example several EVPN controllers). No Retry-After: retrying will not help.
+//   - vpc_sdn_sync_failed: the network sync failed for a transient reason and the VPC was
+//     not kept. Retry-After names the wait; the shared client already replayed it a few times.
+const (
+	reasonVpcNetworkUnavailable = "vpc_network_unavailable"
+	reasonVpcSdnSyncFailed      = "vpc_sdn_sync_failed"
+)
+
 // MapError converts a client *APIError into a tool-facing error carrying the
 // hints spec 17 requires. The client's APIError.Error() already appends the
 // IP-lock/scope hint for 401/403 and formats 422 field errors, so MapError
@@ -292,6 +303,18 @@ func MapError(err error) error {
 		// typed reason. The cause is on the panel side, not in the request.
 		if apiErr.Reason == client.ReasonDatabaseError {
 			return fmt.Errorf("panel database error (database_error): not caused by the request; try again later, and report it to the platform administrator if it persists: %w", err)
+		}
+		return err
+	case 503:
+		if apiErr.Reason == reasonVpcNetworkUnavailable {
+			return fmt.Errorf("refused (vpc_network_unavailable): this location cannot take the network right now, so nothing was created and retrying will not help. Do NOT repeat the call; tell the user to contact support or pick another location: %w", err)
+		}
+		if apiErr.Reason == reasonVpcSdnSyncFailed {
+			wait := "a minute"
+			if apiErr.RetryAfter > 0 {
+				wait = apiErr.RetryAfter.String()
+			}
+			return fmt.Errorf("unavailable (vpc_sdn_sync_failed, retryable): the network could not be provisioned and the call was retried a few times; the VPC was not kept. Repeat the same call once, after %s; if it fails again, stop and tell the user: %w", wait, err)
 		}
 		return err
 	case 429:

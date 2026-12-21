@@ -19,10 +19,11 @@ func init() {
 
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
-// AllocateStaticIPInput reserves a static IP. ip_id and location_id are
-// both required by the controller's AllocateRequest.
+// AllocateStaticIPInput reserves a static IP. location_id is required. ip_id is
+// DEPRECATED (removal planned in 3.6.0): leave it out and the platform picks a
+// free address of the location.
 type AllocateStaticIPInput struct {
-	IPID              string `json:"ip_id" jsonschema:"UUID of the pool IP to reserve"`
+	IPID              string `json:"ip_id,omitempty" jsonschema:"DEPRECATED, removal planned in 3.6.0: leave it out and the platform picks a free address of the location. UUID of a pool IP to reserve"`
 	LocationID        string `json:"location_id,omitempty" jsonschema:"UUID of the location (hypervisor group) to allocate in"`
 	HypervisorGroupID string `json:"hypervisor_group_id,omitempty" jsonschema:"deprecated alias for location_id"`
 }
@@ -55,8 +56,10 @@ type StaticIPListResult struct {
 
 func allocateStaticIP(ctx context.Context, cl *client.Client, in AllocateStaticIPInput) (StaticIPResult, error) {
 	body := map[string]any{
-		"ip_id":       in.IPID,
 		"location_id": resolveLocationID(in.LocationID, in.HypervisorGroupID),
+	}
+	if in.IPID != "" {
+		body["ip_id"] = in.IPID
 	}
 	obj, err := cl.AllocateStaticIP(ctx, body)
 	if err != nil {
@@ -91,7 +94,7 @@ func deallocateStaticIP(ctx context.Context, cl *client.Client, in DeallocateSta
 func registerStaticIPTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{
 		Name:        "user.static_ip.allocate",
-		Description: "Allocate (reserve) a static IP in a location." + locationIDAliasNote,
+		Description: "Allocate (reserve) a static IP in a location; the platform picks a free address. The ip_id input is DEPRECATED (removal planned in 3.6.0, the API answers with Deprecation and Sunset headers): do not send it." + locationIDAliasNote,
 	}, allocateStaticIP)
 
 	Register(s, deps, Spec{
