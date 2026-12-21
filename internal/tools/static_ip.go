@@ -94,7 +94,7 @@ func deallocateStaticIP(ctx context.Context, cl *client.Client, in DeallocateSta
 func registerStaticIPTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{
 		Name:        "user.static_ip.allocate",
-		Description: "Allocate (reserve) a static IP in a location; the platform picks a free address. The ip_id input is DEPRECATED (removal planned in 3.6.0, the API answers with Deprecation and Sunset headers): do not send it." + locationIDAliasNote,
+		Description: "Allocate (reserve) a static IP in a location; the platform picks a free address. The ip_id input is DEPRECATED (removal planned in 3.6.0; the list route it relies on sunsets on 1 March 2027): do not send it. A named ip_id must be an address the platform would offer." + locationIDAliasNote,
 	}, allocateStaticIP)
 
 	Register(s, deps, Spec{
