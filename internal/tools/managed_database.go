@@ -18,6 +18,9 @@ import (
 //
 // Additional database actions (including backup, restore and parameter-group
 // application) are registered in parity_db.go.
+//
+// Open gap: the panel's optional engine_version field on parameter groups is
+// not yet modelled by the db_parameter_group tools.
 
 func init() {
 	toolRegistrars = append(toolRegistrars, registerManagedDatabaseTools)
@@ -58,14 +61,26 @@ type ManagedDatabaseIDInput struct {
 	ID string `json:"id" jsonschema:"UUID of the managed database"`
 }
 
+type RestartManagedDatabaseInput struct {
+	ID string `json:"id" jsonschema:"UUID of the managed database"`
+	Confirmation
+}
+
+type RetryManagedDatabaseInput struct {
+	ID string `json:"id" jsonschema:"UUID of the managed database"`
+	Confirmation
+}
+
 type ResizeManagedDatabaseInput struct {
 	ID       string `json:"id" jsonschema:"UUID of the managed database"`
 	DBPlanID string `json:"db_plan_id" jsonschema:"UUID of the new database plan"`
 }
 
 type UpgradeManagedDatabaseInput struct {
-	ID            string `json:"id" jsonschema:"UUID of the managed database"`
-	TargetVersion string `json:"target_version" jsonschema:"target engine version to upgrade to"`
+	ID               string `json:"id" jsonschema:"UUID of the managed database"`
+	TargetVersion    string `json:"target_version" jsonschema:"target engine version to upgrade to"`
+	ParameterGroupID string `json:"parameter_group_id,omitempty" jsonschema:"optional UUID of a parameter group for the target version (needed when the attached group is pinned to another version); the upgrade only attaches it, apply it afterwards with user.managed_database.apply_parameter_group and user consent"`
+	Confirmation
 }
 
 type ManagedDatabaseResult struct {
@@ -228,7 +243,7 @@ func deleteManagedDatabase(ctx context.Context, cl *client.Client, in DeleteMana
 	return DeleteResult{ID: in.ID, Deleted: true, Backups: backups}, nil
 }
 
-func restartManagedDatabase(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
+func restartManagedDatabase(ctx context.Context, cl *client.Client, in RestartManagedDatabaseInput) (OKResult, error) {
 	message, err := cl.RestartManagedDatabaseWithMessage(ctx, in.ID)
 	if err != nil {
 		return OKResult{}, err
@@ -269,15 +284,19 @@ type UpgradeManagedDatabaseResult struct {
 }
 
 func upgradeManagedDatabase(ctx context.Context, cl *client.Client, in UpgradeManagedDatabaseInput) (UpgradeManagedDatabaseResult, error) {
-	taskID, err := cl.UpgradeManagedDatabaseWithTask(ctx, in.ID, in.TargetVersion)
+	res, err := cl.UpgradeManagedDatabaseWithOptions(ctx, in.ID, in.TargetVersion, in.ParameterGroupID)
 	if err != nil {
 		return UpgradeManagedDatabaseResult{}, err
 	}
-	msg := fmt.Sprintf("Upgrade to %s started (asynchronous). It takes a backup first, moves status to \"upgrading\", and changes engine_version only after completion. Check progress with user.managed_database.get (watch engine_version, status, and last_error).", in.TargetVersion)
-	if taskID != "" {
-		msg += fmt.Sprintf(" Task ID: %s.", taskID)
+	msg := res.Message
+	if msg == "" {
+		msg = fmt.Sprintf("Upgrade to %s queued (asynchronous). A backup is taken first; the database is OFFLINE while the upgrade runs, and there is no downgrade back to the previous version.", in.TargetVersion)
 	}
-	return UpgradeManagedDatabaseResult{OK: true, TaskID: taskID, Message: msg}, nil
+	msg += " Check progress with user.managed_database.get (watch engine_version, status, and last_error)."
+	if res.TaskID != "" {
+		msg += fmt.Sprintf(" Task ID: %s.", res.TaskID)
+	}
+	return UpgradeManagedDatabaseResult{OK: true, TaskID: res.TaskID, Message: msg}, nil
 }
 
 func resyncManagedDatabaseReplicas(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
@@ -287,7 +306,7 @@ func resyncManagedDatabaseReplicas(ctx context.Context, cl *client.Client, in Ma
 	return okResult("replica resync queued"), nil
 }
 
-func retryManagedDatabase(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
+func retryManagedDatabase(ctx context.Context, cl *client.Client, in RetryManagedDatabaseInput) (OKResult, error) {
 	if err := cl.RetryManagedDatabase(ctx, in.ID); err != nil {
 		return OKResult{}, err
 	}
@@ -369,16 +388,32 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.managed_database.list", Description: "List all managed databases owned by the caller."}, listManagedDatabases)
 	Register(s, deps, Spec{Name: "user.managed_database.get", Description: "Get a managed database by UUID. resize_pending true means db_plan_id and credit_value are not proven yet and can still return to the old values."}, getManagedDatabase)
 	Register(s, deps, Spec{
-		Name:        "user.managed_database.delete",
-		Description: "Delete a managed database and wait until removed. DESTRUCTIVE: requires \"confirm\": true. By default the database's backups are kept and stay restorable (user.deleted_database_backup.list); set delete_backups true to delete them too. The result then carries backups {deleted, remaining, reason?}; a backup destination that refuses never fails the delete, retention finishes the removal.",
-		Destructive: true,
+		Name:           "user.managed_database.delete",
+		Description:    "Delete a managed database and wait until removed. DESTRUCTIVE: requires \"confirm\": true. Ask the user first. By default the database's backups are kept and stay restorable (user.deleted_database_backup.list); set delete_backups true to delete them too (irreversible). The result then carries backups {deleted, remaining, reason?}; a backup destination that refuses never fails the delete, retention finishes the removal.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.managed_database.delete: deleting a managed database destroys the running database (offline immediately, no way back; with delete_backups=true its backups are also deleted permanently). Ask the user first. Send \"confirm\": true only when the user agreed.",
 	}, deleteManagedDatabase)
-	Register(s, deps, Spec{Name: "user.managed_database.restart", Description: "Restart a managed database; a resize that waits for a restart is applied by stopping and starting the server, and a server that is off is started (a few minutes of downtime). The result message says what happens. Refused with 409 task_running, database_busy, resize_pending, restart_pending (try again later), database_suspended, insufficient_host_memory, restart_refused or start_refused; nothing is stopped by a refusal. Also refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore."}, restartManagedDatabase)
+	Register(s, deps, Spec{
+		Name:           "user.managed_database.restart",
+		Description:    "Restart a managed database now; a resize that waits for a restart is applied by stopping and starting the server, and a server that is off is started (cuts active connections, a few minutes of downtime). DESTRUCTIVE: requires \"confirm\": true. Ask the user first. The result message says what happens. Refused with 409 task_running, database_busy, resize_pending, restart_pending (try again later), database_suspended, insufficient_host_memory, restart_refused or start_refused; nothing is stopped by a refusal. Also refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.managed_database.restart: this restarts the database server now, cutting active connections and causing a few minutes of downtime. Ask the user first. Send \"confirm\": true only when the user agreed to a restart now.",
+	}, restartManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.reset_password", Description: "Reset the admin password; returns the new password once. Refused with 409 restore_not_activated until a restore-to-new database activates; no password is returned on refusal."}, resetManagedDatabasePassword)
 	Register(s, deps, Spec{Name: "user.managed_database.resize", Description: "Resize a managed database to a new plan and wait for the outcome (until resize_pending is false). The new plan is billed when the resize is done; a failed resize puts the previous plan and price back and is returned as an error. A change already in progress (task_running, resize_pending, restart_pending) is waited for. restart_required true means the new size applies after user.managed_database.restart. Refused with 409 restore_not_activated until a restore-to-new database activates; no plan change starts on refusal."}, resizeManagedDatabase)
-	Register(s, deps, Spec{Name: "user.managed_database.upgrade", Description: "Start an asynchronous in-place engine version upgrade on a managed database. This tool ONLY starts the upgrade (sent once; do not retry blindly on a lost reply or 5xx). A backup runs first, then status moves to \"upgrading\", and engine_version changes only after completion. Poll user.managed_database.get to check engine_version, status, and last_error. Refused with 409 upgrade_in_progress while an upgrade is open, or 409 node_upgrade_required when the host needs an update."}, upgradeManagedDatabase)
+	Register(s, deps, Spec{
+		Name:           "user.managed_database.upgrade",
+		Description:    "Start an asynchronous in-place engine version upgrade on a managed database. DESTRUCTIVE: requires \"confirm\": true. Ask the user first: the database is OFFLINE while the upgrade runs, and there is NO downgrade back to the previous version. This tool ONLY starts the upgrade (sent once; do not retry blindly on a lost reply or 5xx) and returns the panel's message and task_id. Optional parameter_group_id attaches a group for the target version (needed if the current group is pinned to another version); apply it afterwards via user.managed_database.apply_parameter_group with user consent. A backup runs first, then status moves to \"upgrading\", and engine_version changes only after completion. Poll user.managed_database.get to check engine_version, status, and last_error. Refused with 409 upgrade_in_progress while an upgrade is open, or 409 node_upgrade_required when the host needs an update.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.managed_database.upgrade: the database will be OFFLINE while the upgrade runs, and there is NO way back (no downgrade to the previous engine version). Ask the user first. Send \"confirm\": true only when the user agreed to the downtime and irreversible upgrade.",
+	}, upgradeManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.resync_replicas", Description: "Resync a managed database's replicas."}, resyncManagedDatabaseReplicas)
-	Register(s, deps, Spec{Name: "user.managed_database.retry", Description: "Retry a failed managed database provisioning."}, retryManagedDatabase)
+	Register(s, deps, Spec{
+		Name:           "user.managed_database.retry",
+		Description:    "Rebuild a managed database server from its image. DESTRUCTIVE: requires \"confirm\": true. Despite the name, this is NOT a resume: it rebuilds the backing VM from scratch (offline, data can be overwritten/lost), and the panel currently only refuses deploys younger than 10 minutes (not healthy active databases). Ask the user first.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.managed_database.retry: this REBUILDS the backing database server from scratch from its image (not a resume), taking it offline and overwriting/losing data; the panel currently only refuses deploys started less than 10 minutes ago, not healthy active databases. Ask the user first. Send \"confirm\": true only when the user agreed to rebuild this database.",
+	}, retryManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.acknowledge_error", Description: "Acknowledge a managed database's last error."}, acknowledgeManagedDatabaseError)
 
 	// Replica (get/delete via the managed_database tools by the replica's id).
@@ -388,10 +423,11 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.db_parameter_group.create", Description: "Create a database parameter group."}, createDBParameterGroup)
 	Register(s, deps, Spec{Name: "user.db_parameter_group.list", Description: "List all database parameter groups."}, listDBParameterGroups)
 	Register(s, deps, Spec{Name: "user.db_parameter_group.get", Description: "Get a database parameter group by UUID."}, getDBParameterGroup)
-	Register(s, deps, Spec{Name: "user.db_parameter_group.update", Description: "Update a parameter group's name or parameters."}, updateDBParameterGroup)
+	Register(s, deps, Spec{Name: "user.db_parameter_group.update", Description: "Update a parameter group's name or parameters. Editing a group changes NO database automatically: databases using it move to parameter_status \"changes_waiting\" (databases_waiting in the response says how many) until you call user.managed_database.apply_parameter_group on each one. Ask the user before restarting."}, updateDBParameterGroup)
 	Register(s, deps, Spec{
-		Name:        "user.db_parameter_group.delete",
-		Description: "Delete a database parameter group. DESTRUCTIVE: requires \"confirm\": true. Refused with 409 parameter_group_in_use while any database or cache still uses it.",
-		Destructive: true,
+		Name:           "user.db_parameter_group.delete",
+		Description:    "Delete a database parameter group. DESTRUCTIVE: requires \"confirm\": true. Ask the user first. Refused with 409 parameter_group_in_use while any database or cache still uses it.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.db_parameter_group.delete: deletes this parameter group permanently (no way back; refused with 409 parameter_group_in_use if any database still uses it). Ask the user first. Send \"confirm\": true only when the user agreed.",
 	}, deleteDBParameterGroup)
 }

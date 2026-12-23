@@ -25,7 +25,13 @@ func TestManagedDatabase355_ParameterRestartConfirmAndAsyncUpgrade(t *testing.T)
 		writeJSON(w, 200, map[string]any{"success": true, "restart_pending": lastPG["restart"] == "later", "message": "ok"})
 	})
 	mux.HandleFunc("POST /database/{id}/upgrade", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]any{"success": true, "task_id": "task-99", "message": "started"})
+		body := map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["parameter_group_id"] != nil {
+			writeJSON(w, 200, map[string]any{"success": true, "task_id": "task-99", "message": "Panel upgrade message with offline notice (pg=" + body["parameter_group_id"].(string) + ")."})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "task_id": "task-99", "message": "Panel upgrade message: database is offline while upgrading."})
 	})
 	mux.HandleFunc("POST /networking/db-backup-policy/{id}/attach", func(w http.ResponseWriter, r *http.Request) {
 		lastAttach = map[string]any{}
@@ -72,11 +78,17 @@ func TestManagedDatabase355_ParameterRestartConfirmAndAsyncUpgrade(t *testing.T)
 		t.Fatalf("expected error for invalid restart value")
 	}
 
-	// Upgrade returns task_id and explains how to check status.
+	// Upgrade without confirm is refused before calling the API.
 	res = callTool(t, cs, "user.managed_database.upgrade", map[string]any{"id": "db-1", "target_version": "8.4"})
+	if !res.IsError || !strings.Contains(resultText(t, res), "OFFLINE") || !strings.Contains(resultText(t, res), "Ask the user first") {
+		t.Fatalf("expected upgrade confirm refusal, got %s", resultText(t, res))
+	}
+
+	// Upgrade with confirm returns the panel's message, task_id, and passes optional parameter_group_id.
+	res = callTool(t, cs, "user.managed_database.upgrade", map[string]any{"id": "db-1", "target_version": "8.4", "parameter_group_id": "pg-84", "confirm": true})
 	var upg tools.UpgradeManagedDatabaseResult
 	unmarshalResult(t, res, &upg)
-	if !upg.OK || upg.TaskID != "task-99" || !strings.Contains(upg.Message, "user.managed_database.get") {
+	if !upg.OK || upg.TaskID != "task-99" || !strings.Contains(upg.Message, "Panel upgrade message") || !strings.Contains(upg.Message, "pg-84") || !strings.Contains(upg.Message, "user.managed_database.get") {
 		t.Fatalf("upgrade = %+v", upg)
 	}
 
@@ -101,11 +113,91 @@ func TestManagedDatabase355_ParameterRestartConfirmAndAsyncUpgrade(t *testing.T)
 	}
 }
 
+func TestManagedDatabase355_ConfirmGatesAndUserFirst(t *testing.T) {
+	calls := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		writeJSON(w, 200, map[string]any{"success": true, "message": "ok"})
+	})
+	cs := connectSession(t, mux)
+
+	for _, tc := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"user.managed_database.upgrade", map[string]any{"id": "db-1", "target_version": "8.4"}, "OFFLINE"},
+		{"user.managed_database.retry", map[string]any{"id": "db-1"}, "REBUILDS"},
+		{"user.managed_database.restore", map[string]any{"id": "db-1", "backup_id": "b-1"}, "OVERWRITES"},
+		{"user.managed_database.restore_pitr", map[string]any{"id": "db-1", "target_time": "2026-12-01T00:00:00Z"}, "OVERWRITES"},
+		{"user.managed_database.restart", map[string]any{"id": "db-1"}, "active connections"},
+		{"user.managed_database.apply_parameter_group", map[string]any{"id": "db-1", "parameter_group_id": "pg-1", "restart": "now"}, "active connections"},
+		{"user.managed_database.delete", map[string]any{"id": "db-1"}, "no way back"},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			res := callTool(t, cs, tc.tool, tc.args)
+			msg := resultText(t, res)
+			if !res.IsError || !strings.Contains(msg, tc.want) || !strings.Contains(msg, "Ask the user first") {
+				t.Fatalf("%s refusal = %q, want %q and 'Ask the user first'", tc.tool, msg, tc.want)
+			}
+		})
+	}
+	if calls != 0 {
+		t.Fatalf("expected 0 HTTP calls on unconfirmed destructive actions, got %d", calls)
+	}
+}
+
+func TestManagedDatabase355_ApplyParameterGroupPlatformSettings(t *testing.T) {
+	var rawBodies []map[string]json.RawMessage
+	mux := http.NewServeMux()
+	mux.HandleFunc("PATCH /database/{id}/parameter-group", func(w http.ResponseWriter, r *http.Request) {
+		raw := map[string]json.RawMessage{}
+		_ = json.NewDecoder(r.Body).Decode(&raw)
+		rawBodies = append(rawBodies, raw)
+		writeJSON(w, 200, map[string]any{"success": true, "message": "returned to platform settings"})
+	})
+	cs := connectSession(t, mux)
+
+	// Null parameter_group_id sends literal JSON null.
+	res := callTool(t, cs, "user.managed_database.apply_parameter_group", map[string]any{"id": "db-1", "parameter_group_id": nil, "restart": "later"})
+	if res.IsError {
+		t.Fatalf("null parameter_group_id failed: %s", resultText(t, res))
+	}
+	if string(rawBodies[0]["parameter_group_id"]) != "null" {
+		t.Fatalf("expected literal JSON null, got %s", string(rawBodies[0]["parameter_group_id"]))
+	}
+
+	// platform_settings: true also sends literal JSON null.
+	res = callTool(t, cs, "user.managed_database.apply_parameter_group", map[string]any{"id": "db-1", "platform_settings": true, "restart": "now", "confirm": true})
+	if res.IsError {
+		t.Fatalf("platform_settings failed: %s", resultText(t, res))
+	}
+	if string(rawBodies[1]["parameter_group_id"]) != "null" {
+		t.Fatalf("expected literal JSON null, got %s", string(rawBodies[1]["parameter_group_id"]))
+	}
+
+	// Empty string, conflict, and missing are rejected cleanly before HTTP call.
+	for _, args := range []map[string]any{
+		{"id": "db-1", "parameter_group_id": ""},
+		{"id": "db-1", "parameter_group_id": "pg-1", "platform_settings": true},
+		{"id": "db-1"},
+	} {
+		if r := callTool(t, cs, "user.managed_database.apply_parameter_group", args); !r.IsError {
+			t.Fatalf("expected error for args %v", args)
+		}
+	}
+	if len(rawBodies) != 2 {
+		t.Fatalf("expected only 2 HTTP calls, got %d", len(rawBodies))
+	}
+}
+
 func TestMapError_355Refusals(t *testing.T) {
 	for _, tc := range []struct {
 		reason, want string
 	}{
-		{"restart_confirmation_required", "cuts active connections"},
+		{"restart_confirmation_required", "Ask the user first"},
+		{"restart_confirmation_required", "Prefer restart=\"later\""},
 		{"upgrade_in_progress", "already open"},
 		{"policy_in_use", "point-in-time recovery"},
 		{"parameter_group_in_use", "still use this parameter group"},

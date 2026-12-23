@@ -103,7 +103,7 @@ type DeleteDBBackupPolicyInput struct {
 type DBBackupPolicyMemberInput struct {
 	PolicyID       string `json:"policy_id" jsonschema:"UUID of the backup policy"`
 	DatabaseID     string `json:"database_id" jsonschema:"UUID of the managed database"`
-	ConfirmRestart bool   `json:"confirm_restart,omitempty" jsonschema:"must be true when turning point-in-time recovery on or off (restarts the database server once and cuts active connections); otherwise the API refuses with 409 restart_confirmation_required"`
+	ConfirmRestart bool   `json:"confirm_restart,omitempty" jsonschema:"only send true after asking the user and getting explicit agreement to restart the database server now (turning point-in-time recovery on or off restarts it once and cuts active connections); otherwise leave unset and the API refuses with 409 restart_confirmation_required without changing anything"`
 }
 
 // ── instance policy handlers ────────────────────────────────────────────────
@@ -254,10 +254,11 @@ func registerBackupPolicyTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.db_backup_policy.list", Description: "List all database backup policies."}, listDBBackupPolicies)
 	Register(s, deps, Spec{Name: "user.db_backup_policy.get", Description: "Get a database backup policy by UUID."}, getDBBackupPolicy)
 	Register(s, deps, Spec{
-		Name:        "user.db_backup_policy.delete",
-		Description: "Delete a database backup policy. DESTRUCTIVE: requires \"confirm\": true. Refused with 409 policy_in_use while an attached database has point-in-time recovery set up (detach it first), or 409 policy_holds_deleted_database_backups.",
-		Destructive: true,
+		Name:           "user.db_backup_policy.delete",
+		Description:    "Delete a database backup policy. DESTRUCTIVE: requires \"confirm\": true. Ask the user first. Refused with 409 policy_in_use while an attached database has point-in-time recovery set up (detach it first), or 409 policy_holds_deleted_database_backups.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.db_backup_policy.delete: deletes this database backup policy permanently (no way back; refused with 409 policy_in_use while PITR databases remain attached or 409 policy_holds_deleted_database_backups). Ask the user first. Send \"confirm\": true only when the user agreed.",
 	}, deleteDBBackupPolicy)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.attach_database", Description: "Attach a managed database to a backup policy. When the policy turns on point-in-time recovery, this restarts the database server once (cutting active connections): set confirm_restart true, or the API returns 409 restart_confirmation_required."}, attachDBBackupPolicy)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.detach_database", Description: "Detach a managed database from a backup policy. When point-in-time recovery is set up, detaching turns it off and restarts the database server once (cutting active connections): set confirm_restart true, or the API returns 409 restart_confirmation_required."}, detachDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.attach_database", Description: "Attach a managed database to a backup policy. When the policy turns on point-in-time recovery, this restarts the database server once (cutting active connections, brief downtime). Ask the user first. Send confirm_restart true only when the user agreed to a restart now; otherwise leave it unset and the API returns 409 restart_confirmation_required without changing anything."}, attachDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.detach_database", Description: "Detach a managed database from a backup policy. When point-in-time recovery is set up, detaching turns it off and restarts the database server once (cutting active connections, brief downtime). Ask the user first. Send confirm_restart true only when the user agreed to a restart now; otherwise leave it unset and the API returns 409 restart_confirmation_required without changing anything."}, detachDBBackupPolicy)
 }

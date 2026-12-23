@@ -92,7 +92,7 @@ func TestManagedDatabase_CreateConvergesAndActions(t *testing.T) {
 		t.Errorf("reset_password = %q, want new-secret", pw.Password)
 	}
 
-	res = callTool(t, cs, "user.managed_database.restart", map[string]any{"id": "db-1"})
+	res = callTool(t, cs, "user.managed_database.restart", map[string]any{"id": "db-1", "confirm": true})
 	var ok tools.OKResult
 	unmarshalResult(t, res, &ok)
 	if !ok.OK {

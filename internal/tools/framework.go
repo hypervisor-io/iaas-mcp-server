@@ -67,6 +67,9 @@ type Spec struct {
 	// Destructive marks delete/destroy tools. When true, the framework refuses
 	// the call unless the input carries confirm:true (see confirmer / Confirm).
 	Destructive bool
+	// ConfirmRefusal overrides the default refusal error when Destructive is
+	// true and confirm is not set, so callers learn the exact impact.
+	ConfirmRefusal string
 	// Admin marks tools that call the admin API (prefix /v1). It does NOT change
 	// auth (the same Bearer pass-through seam is used; the admin API authorizes
 	// server-side), it only enriches a 401/403 into an admin-scope hint so the
@@ -145,6 +148,9 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 		// Confirm; refuse the call until confirm:true is supplied so an agent
 		// cannot delete/destroy on a slip.
 		if spec.Destructive && !confirmed(in) {
+			if spec.ConfirmRefusal != "" {
+				return nil, zero, errors.New(spec.ConfirmRefusal)
+			}
 			return nil, zero, fmt.Errorf(
 				"refusing destructive operation %q: pass \"confirm\": true to authorize it",
 				spec.Name,
@@ -365,7 +371,7 @@ func databaseRefusalHint(reason string) string {
 	case client.ReasonNodeUpgradeRequired:
 		return "refused: the server's host must be updated before this action can run; tell the user to contact support"
 	case client.ReasonRestartConfirmationRequired:
-		return "refused: this change restarts the database server and cuts active connections; nothing was changed. Confirm the restart (restart=\"now\" or confirm_restart=true), or send restart=\"later\" where supported"
+		return "refused: this change restarts the database server and cuts active connections; nothing was changed. Prefer restart=\"later\" where supported (applies live settings with no restart). Ask the user first. Send restart=\"now\" (with confirm=true) or confirm_restart=true only when the user explicitly agreed to a restart now"
 	case client.ReasonUpgradeInProgress:
 		return "refused: an engine version upgrade is already open on this database; wait until it finishes before changing the database"
 	case client.ReasonPolicyInUse:

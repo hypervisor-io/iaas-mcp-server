@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,17 +21,37 @@ func init() {
 type DBRestoreInput struct {
 	ID       string `json:"id" jsonschema:"UUID of the managed database"`
 	BackupID string `json:"backup_id" jsonschema:"UUID of the backup to restore"`
+	Confirmation
 }
 
 type DBRestorePitrInput struct {
 	ID         string `json:"id" jsonschema:"UUID of the managed database"`
 	TargetTime string `json:"target_time" jsonschema:"point-in-time to restore to (a date/time)"`
+	Confirmation
 }
 
 type DBApplyParameterGroupInput struct {
-	ID               string `json:"id" jsonschema:"UUID of the managed database"`
-	ParameterGroupID string `json:"parameter_group_id" jsonschema:"UUID of the parameter group to apply"`
-	Restart          string `json:"restart,omitempty" jsonschema:"optional: now or later. now restarts the database and cuts active connections. later applies live settings and keeps the rest until the next restart (restart_pending: true). Omit to fail with 409 restart_confirmation_required if a restart is needed."`
+	ID               string  `json:"id" jsonschema:"UUID of the managed database"`
+	ParameterGroupID *string `json:"parameter_group_id,omitempty" jsonschema:"UUID of the parameter group to apply, or null to return to platform settings"`
+	PlatformSettings bool    `json:"platform_settings,omitempty" jsonschema:"set true (instead of parameter_group_id) to return the database to platform settings (sends parameter_group_id: null)"`
+	Restart          string  `json:"restart,omitempty" jsonschema:"optional: prefer later (applies live settings with no restart; restart_pending: true). now restarts the database immediately (cuts active connections, brief downtime) and requires confirm: true; ask the user first. Omit to fail with 409 restart_confirmation_required if a restart is needed."`
+	Confirmation
+	present map[string]bool
+}
+
+func (in *DBApplyParameterGroupInput) UnmarshalJSON(data []byte) error {
+	type plain DBApplyParameterGroupInput
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	present, err := policyFieldPresence(data)
+	if err != nil {
+		return err
+	}
+	*in = DBApplyParameterGroupInput(decoded)
+	in.present = present
+	return nil
 }
 
 type DBApplyParameterGroupResult struct {
@@ -41,7 +62,7 @@ type DBApplyParameterGroupResult struct {
 
 type RetryPitrInput struct {
 	ID             string `json:"id" jsonschema:"UUID of the managed database"`
-	ConfirmRestart bool   `json:"confirm_restart,omitempty" jsonschema:"must be true to confirm the one-time engine restart (cuts active connections); otherwise the API refuses with 409 restart_confirmation_required"`
+	ConfirmRestart bool   `json:"confirm_restart,omitempty" jsonschema:"only send true after asking the user and getting explicit agreement to restart the database engine now (cuts active connections); otherwise leave unset and the API refuses with 409 restart_confirmation_required without changing anything"`
 }
 
 type UpdateInstanceBackupPolicyInput struct {
@@ -143,7 +164,26 @@ func applyDatabaseParameterGroup(ctx context.Context, cl *client.Client, in DBAp
 	default:
 		return DBApplyParameterGroupResult{}, fmt.Errorf("restart must be now or later")
 	}
-	body := map[string]any{"parameter_group_id": in.ParameterGroupID}
+	if in.Restart == "now" && !in.Confirm {
+		return DBApplyParameterGroupResult{}, fmt.Errorf("refusing user.managed_database.apply_parameter_group with restart=\"now\": this restarts the database server immediately, cuts active connections, and causes brief downtime. Prefer restart=\"later\" when no immediate restart is wanted. Ask the user first. Send \"confirm\": true only when the user agreed to a restart now")
+	}
+	body := map[string]any{}
+	switch {
+	case in.PlatformSettings:
+		if in.ParameterGroupID != nil {
+			return DBApplyParameterGroupResult{}, fmt.Errorf("do not set both parameter_group_id and platform_settings")
+		}
+		body["parameter_group_id"] = nil
+	case in.ParameterGroupID != nil:
+		if *in.ParameterGroupID == "" {
+			return DBApplyParameterGroupResult{}, fmt.Errorf("parameter_group_id cannot be empty; pass null or platform_settings: true to return to platform settings")
+		}
+		body["parameter_group_id"] = *in.ParameterGroupID
+	case in.present["parameter_group_id"]:
+		body["parameter_group_id"] = nil
+	default:
+		return DBApplyParameterGroupResult{}, fmt.Errorf("pass parameter_group_id (UUID or null) or platform_settings: true")
+	}
 	if in.Restart != "" {
 		body["restart"] = in.Restart
 	}
@@ -258,10 +298,20 @@ func testDBBackupPolicyConnection(ctx context.Context, cl *client.Client, in Tes
 func registerParityDBTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.managed_database.backup", Description: "Take an on-demand backup of a managed database. Optional backup_type: full (default) or incremental. Both types refuse with 409 backup_in_progress for a pending/in_progress backup, database_busy for nonterminal work on the actual source VM, restore_not_activated, recovery_in_progress or pitr_reopen_in_progress. Incrementals additionally require a policy and usable full parent, PostgreSQL PITR active, and a primary; never silently falls back to full. Sent once; a transport/5xx/invalid dispatch acknowledgement can leave pending backup/task ownership. Inspect backups and tasks before retrying; acceptance is not completion."}, backupManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.promote", Description: "Promote a managed database replica to primary."}, promoteManagedDatabase)
-	Register(s, deps, Spec{Name: "user.managed_database.restore", Description: "Restore a managed database from a backup."}, restoreManagedDatabase)
-	Register(s, deps, Spec{Name: "user.managed_database.restore_pitr", Description: "Restore a managed database to a point in time."}, restoreManagedDatabasePitr)
-	Register(s, deps, Spec{Name: "user.managed_database.retry_pitr", Description: "Retry a managed database's PITR configuration. Restarting the engine cuts active connections: pass confirm_restart true to accept the one-time restart; otherwise the API returns 409 restart_confirmation_required."}, retryManagedDatabasePitr)
-	Register(s, deps, Spec{Name: "user.managed_database.apply_parameter_group", Description: "Apply a parameter group to a managed database. Set restart to \"now\" (restarts the database and cuts active connections) or \"later\" (applies settings that need no restart and leaves restart_pending true until the next restart). Without restart, returns 409 restart_confirmation_required when the change needs a restart and nothing changes. Refused with 409 node_upgrade_required when the host needs an update, 409 upgrade_in_progress during an engine upgrade, or 409 restore_not_activated until a restore-to-new database activates."}, applyDatabaseParameterGroup)
+	Register(s, deps, Spec{
+		Name:           "user.managed_database.restore",
+		Description:    "Restore a managed database from a backup. DESTRUCTIVE: requires \"confirm\": true. Overwrites the running database (data after the backup is lost, no way back) and takes the database offline while restoring. Ask the user first. Send \"confirm\": true only when the user agreed.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.managed_database.restore: restoring a backup OVERWRITES the running database (data after the backup is lost, no way back) and takes the database offline while restoring. Ask the user first. Send \"confirm\": true only when the user agreed to overwrite this database.",
+	}, restoreManagedDatabase)
+	Register(s, deps, Spec{
+		Name:           "user.managed_database.restore_pitr",
+		Description:    "Restore a managed database to a point in time. DESTRUCTIVE: requires \"confirm\": true. Overwrites the running database to target_time (data after target_time is lost, no way back) and takes the database offline while restoring. Ask the user first. Send \"confirm\": true only when the user agreed.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.managed_database.restore_pitr: point-in-time restore OVERWRITES the running database to target_time (data after target_time is lost, no way back) and takes the database offline while restoring. Ask the user first. Send \"confirm\": true only when the user agreed to overwrite this database.",
+	}, restoreManagedDatabasePitr)
+	Register(s, deps, Spec{Name: "user.managed_database.retry_pitr", Description: "Retry a managed database's PITR configuration. Restarting the engine cuts active connections. Ask the user first. Send confirm_restart true only when the user agreed to a restart now; otherwise leave it unset and the API returns 409 restart_confirmation_required without changing anything."}, retryManagedDatabasePitr)
+	Register(s, deps, Spec{Name: "user.managed_database.apply_parameter_group", Description: "Apply a parameter group to a managed database, or pass parameter_group_id: null (or platform_settings: true) to return to platform settings. Prefer restart=\"later\" (applies live settings with no restart and leaves restart_pending true until the next restart). restart=\"now\" restarts the database immediately (cuts active connections, brief downtime) and requires \"confirm\": true. Ask the user first. Send restart=\"now\" and \"confirm\": true only when the user agreed to a restart now. Without restart, returns 409 restart_confirmation_required when the change needs a restart and nothing changes. Refused with 409 node_upgrade_required when the host needs an update, 409 upgrade_in_progress during an engine upgrade, or 409 restore_not_activated until a restore-to-new database activates."}, applyDatabaseParameterGroup)
 
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.update", Description: "Update an instance backup policy (all fields required)."}, updateInstanceBackupPolicy)
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.reset_failures", Description: "Reset an instance backup policy's failure counters."}, resetInstanceBackupPolicyFailures)

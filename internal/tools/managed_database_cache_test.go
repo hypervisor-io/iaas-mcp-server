@@ -110,7 +110,7 @@ func TestManagedCache_CreateFieldsResizeAndRestart(t *testing.T) {
 	}
 
 	var ok tools.OKResult
-	unmarshalResult(t, callTool(t, cs, "user.managed_database.restart", map[string]any{"id": "db-1"}), &ok)
+	unmarshalResult(t, callTool(t, cs, "user.managed_database.restart", map[string]any{"id": "db-1", "confirm": true}), &ok)
 	if ok.Message != "The server is restarting to apply the new size." {
 		t.Errorf("restart message = %q", ok.Message)
 	}
