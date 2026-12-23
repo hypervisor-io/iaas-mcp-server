@@ -123,6 +123,10 @@ Cross-cutting behavior every tool inherits:
 
 Database operation admission: `user.managed_database.backup` supports full (default) and incremental, with shared atomic admission. It returns a tool error for HTTP 409 `backup_in_progress`, `database_busy`, `restore_not_activated`, `recovery_in_progress` or `pitr_reopen_in_progress`, and for the existing incremental prerequisite refusals. It sends each backup request once; transport/5xx/invalid dispatch acknowledgements can keep a pending backup/task reservation. Inspect backups and tasks before retrying. User backup dispatch failures can answer HTTP 200 with `success: false` and a message; this is also a tool error. Acceptance is not completion. Restart, reset_password, resize and apply_parameter_group likewise return errors for `409 restore_not_activated` until a restore-to-new database successfully activates, including a failed restore.
 
+Managed cache: `user.managed_database.create` takes `engine` `valkey` or `redis` with optional `cache_topology` (`standalone`), `persistence_mode` (`rdb` by default, `rdb+aof`, `none`) and `tls_mode` (`optional` by default, `required`; a public subnet always requires TLS). Results carry `connection_port`, 6380 for a cache that requires TLS. Cache ACL users are managed in the panel.
+
+`user.managed_database.resize` waits for the outcome: the new plan is billed when the resize is done, and a failed resize is an error with the previous plan back. `restart_required: true` means the size applies after `user.managed_database.restart`, which stops and starts the server.
+
 - **Confirm gate on destructive ops.** Delete/deallocate tools refuse unless the call
   passes `"confirm": true`, so an agent cannot destroy on a slip.
 - **Idempotency keys.** Mutating tools accept an optional `idempotency_key`; where the

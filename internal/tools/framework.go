@@ -283,6 +283,9 @@ func MapError(err error) error {
 			}
 			return fmt.Errorf("refused (public_ip_operation_in_flight): a public address change for this instance is still being applied; nothing was changed, repeat the same call after %s: %w", wait, err)
 		}
+		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
+			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
+		}
 		return err
 	case 422:
 		// The panel checks an instance hostname (RFC 1123) and the cloud-init user data when they are
@@ -296,6 +299,9 @@ func MapError(err error) error {
 			return fmt.Errorf("validation failed (invalid_hostname): the hostname must be a host name: letters, digits and hyphens, dots between parts, each part 1-63 characters without a hyphen at either end, 253 characters in all; an underscore or other character is refused. Nothing was deployed; correct it and repeat the call: %w", err)
 		case client.ReasonInvalidCloudConfig:
 			return fmt.Errorf("validation failed (invalid_cloud_config): cloudcfg must be cloud-init YAML (for example starting with #cloud-config), not a script; runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. The message names the key or line. Correct it and repeat the call: %w", err)
+		}
+		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
+			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
 		}
 		return fmt.Errorf("validation failed: %w", err)
 	case 500:
@@ -330,6 +336,36 @@ func MapError(err error) error {
 	default:
 		return err
 	}
+}
+
+// databaseRefusalHint says what to do about a typed refusal of a managed
+// database, cache or database plan call. Empty for any other reason.
+func databaseRefusalHint(reason string) string {
+	switch reason {
+	case client.ReasonTaskRunning, client.ReasonResizePending, client.ReasonRestartPending:
+		return "refused, retryable: an earlier change is not finished and nothing was changed; repeat the same call in a few minutes"
+	case client.ReasonDatabaseBusy:
+		return "refused: another operation is running on this database and nothing was started; repeat the call when it has finished"
+	case client.ReasonDatabaseSuspended:
+		return "refused: the database is suspended, so it cannot be restarted; repeating the call will not help"
+	case client.ReasonInsufficientHostMemory:
+		return "refused: there is not enough free memory for the new size and the database keeps running; choose a smaller plan or tell the user to contact support"
+	case client.ReasonRestartRefused, client.ReasonStartRefused:
+		return "refused: the server could not be restarted or started; try again in a few minutes"
+	case client.ReasonPlanInUse:
+		return "refused: databases still use this plan, so it was not deleted"
+	case client.ReasonCacheNotSupportedOnLocation:
+		return "refused: caches are not available in this location and nothing was created; use another location"
+	case client.ReasonCacheTopologyNotSupported:
+		return "refused: only a standalone cache is available; nothing was created"
+	case client.ReasonReplicaNeedsPersistence:
+		return "refused: a cache without persistence cannot have replicas"
+	case client.ReasonReplicaTLSNotSupported:
+		return "refused: a cache that requires TLS cannot have replicas"
+	case client.ReasonNodeUpgradeRequired:
+		return "refused: caches are not ready for this action here; tell the user to contact support"
+	}
+	return ""
 }
 
 // OKResult is the structured output for action tools that mutate state but

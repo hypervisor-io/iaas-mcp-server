@@ -1,0 +1,142 @@
+package tools_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/hypervisor-io/iaas-mcp-server/internal/tools"
+	"github.com/hypervisor-io/terraform-provider-iaas/client"
+)
+
+type cacheAPI struct {
+	mu         sync.Mutex
+	createBody map[string]any
+	taskStatus string
+	resized    bool
+}
+
+func (a *cacheAPI) handler() http.Handler {
+	mux := http.NewServeMux()
+	on := func(pattern string, h func(r *http.Request) any) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			writeJSON(w, http.StatusOK, h(r))
+		})
+	}
+	row := func() map[string]any {
+		plan := "plan-1"
+		if a.resized && a.taskStatus != "failed" {
+			plan = "plan-2"
+		}
+		return map[string]any{"id": "db-1", "instance_id": "vm-1", "engine": "valkey", "status": "active", "port": 6379,
+			"tls_mode": "required", "persistence_mode": "none", "cache_topology": "standalone", "db_plan_id": plan,
+			"instance": map[string]any{"pending_restart": a.resized}}
+	}
+	on("POST /databases", func(r *http.Request) any {
+		a.createBody = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&a.createBody)
+		return map[string]any{"success": true, "managed_database": map[string]any{"id": "db-1", "status": "deploying"}}
+	})
+	on("GET /databases", func(*http.Request) any {
+		return map[string]any{"success": true, "managed_databases": map[string]any{"current_page": 1, "last_page": 1, "data": []any{row()}}}
+	})
+	on("GET /database/{id}", func(*http.Request) any {
+		return map[string]any{"success": true, "managed_database": row()}
+	})
+	on("PATCH /database/{id}/resize", func(*http.Request) any {
+		a.resized = true
+		return map[string]any{"success": true, "restart_required": true, "message": "Resize started."}
+	})
+	on("GET /tasks", func(*http.Request) any {
+		data := []any{}
+		if a.resized {
+			data = append(data, map[string]any{"id": "t-1", "name": "Resizing managed database", "status": a.taskStatus})
+		}
+		return map[string]any{"data": data}
+	})
+	on("POST /database/{id}/restart", func(*http.Request) any {
+		return map[string]any{"success": true, "message": "The server is restarting to apply the new size."}
+	})
+	return mux
+}
+
+func TestManagedCache_CreateFieldsResizeAndRestart(t *testing.T) {
+	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
+	api := &cacheAPI{taskStatus: "completed"}
+	cs := connectSession(t, api.handler())
+
+	var created tools.ManagedDatabaseResult
+	unmarshalResult(t, callTool(t, cs, "user.managed_database.create", map[string]any{
+		"name": "c1", "engine": "valkey", "engine_version": "8.1", "db_plan_id": "plan-1", "vpc_id": "vpc-1", "vpc_subnet_id": "sub-1",
+		"cache_topology": "standalone", "persistence_mode": "none", "tls_mode": "required",
+	}), &created)
+	for key, want := range map[string]string{"cache_topology": "standalone", "persistence_mode": "none", "tls_mode": "required"} {
+		if api.createBody[key] != want {
+			t.Errorf("create body %s = %v, want %s", key, api.createBody[key], want)
+		}
+	}
+	if created.ManagedDatabase["connection_port"] != float64(6380) {
+		t.Errorf("connection_port = %v", created.ManagedDatabase["connection_port"])
+	}
+
+	var list tools.ManagedDatabaseListResult
+	unmarshalResult(t, callTool(t, cs, "user.managed_database.list", map[string]any{}), &list)
+	if len(list.Databases) != 1 || list.Databases[0]["connection_port"] != float64(6380) {
+		t.Errorf("list = %v", list.Databases)
+	}
+
+	var resized tools.ResizeManagedDatabaseResult
+	unmarshalResult(t, callTool(t, cs, "user.managed_database.resize", map[string]any{"id": "db-1", "db_plan_id": "plan-2"}), &resized)
+	if !resized.RestartRequired || resized.ManagedDatabase["db_plan_id"] != "plan-2" {
+		t.Errorf("resize = %+v", resized)
+	}
+
+	var ok tools.OKResult
+	unmarshalResult(t, callTool(t, cs, "user.managed_database.restart", map[string]any{"id": "db-1"}), &ok)
+	if ok.Message != "The server is restarting to apply the new size." {
+		t.Errorf("restart message = %q", ok.Message)
+	}
+}
+
+func TestManagedCache_FailedResizeIsAnError(t *testing.T) {
+	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
+	cs := connectSession(t, (&cacheAPI{taskStatus: "failed"}).handler())
+	res := callTool(t, cs, "user.managed_database.resize", map[string]any{"id": "db-1", "db_plan_id": "plan-2"})
+	body, _ := json.Marshal(res.Content)
+	if !res.IsError || !strings.Contains(string(body), "previous plan and price are back") {
+		t.Fatalf("result = %s", body)
+	}
+}
+
+func TestMapError_ManagedDatabaseRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		status       int
+		reason, want string
+	}{
+		{409, "task_running", "retryable"},
+		{409, "resize_pending", "retryable"},
+		{409, "restart_pending", "retryable"},
+		{409, "database_busy", "another operation is running"},
+		{409, "database_suspended", "suspended"},
+		{409, "insufficient_host_memory", "smaller plan"},
+		{409, "restart_refused", "try again"},
+		{409, "start_refused", "try again"},
+		{409, "plan_in_use", "was not deleted"},
+		{409, "node_upgrade_required", "contact support"},
+		{422, "cache_not_supported_on_location", "another location"},
+		{422, "cache_topology_not_supported", "standalone"},
+		{422, "replica_needs_persistence", "without persistence"},
+		{422, "replica_tls_not_supported", "requires TLS"},
+	} {
+		apiErr := &client.APIError{Status: tc.status, Reason: tc.reason, Message: "panel text"}
+		got := tools.MapError(apiErr)
+		if !strings.Contains(got.Error(), tc.want) || !strings.Contains(got.Error(), tc.reason) || !errors.Is(got, apiErr) {
+			t.Errorf("%s: %v", tc.reason, got)
+		}
+	}
+}

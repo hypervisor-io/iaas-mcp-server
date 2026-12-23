@@ -27,7 +27,7 @@ func init() {
 
 type CreateManagedDatabaseInput struct {
 	Name              string `json:"name" jsonschema:"database name"`
-	Engine            string `json:"engine" jsonschema:"mysql, mariadb, or postgresql"`
+	Engine            string `json:"engine" jsonschema:"mysql, mariadb, postgresql, or for a managed cache valkey or redis"`
 	EngineVersion     string `json:"engine_version" jsonschema:"engine version"`
 	DBPlanID          string `json:"db_plan_id" jsonschema:"UUID of the database plan"`
 	VPCID             string `json:"vpc_id" jsonschema:"UUID of the VPC"`
@@ -35,6 +35,9 @@ type CreateManagedDatabaseInput struct {
 	LocationID        string `json:"location_id,omitempty" jsonschema:"optional location (hypervisor group) UUID"`
 	HypervisorGroupID string `json:"hypervisor_group_id,omitempty" jsonschema:"deprecated alias for location_id"`
 	ParameterGroupID  string `json:"parameter_group_id,omitempty" jsonschema:"optional UUID of one of your parameter groups with the same engine, applied to the new database (unknown or foreign group: 404, engine mismatch: 422)"`
+	CacheTopology     string `json:"cache_topology,omitempty" jsonschema:"valkey and redis only: standalone, the only accepted value and the default; cannot be changed later"`
+	PersistenceMode   string `json:"persistence_mode,omitempty" jsonschema:"valkey and redis only: rdb (default), rdb+aof or none; a cache with none cannot have replicas"`
+	TLSMode           string `json:"tls_mode,omitempty" jsonschema:"valkey and redis only: optional (default) or required; a public subnet always requires TLS; a cache that requires TLS listens on port 6380 only and cannot have replicas; cannot be changed later"`
 }
 
 type GetManagedDatabaseInput struct {
@@ -69,6 +72,24 @@ type ManagedDatabaseResult struct {
 	ManagedDatabase map[string]any `json:"managed_database"`
 }
 
+// ResizeManagedDatabaseResult is the outcome of a finished resize.
+type ResizeManagedDatabaseResult struct {
+	ManagedDatabase map[string]any `json:"managed_database"`
+	RestartRequired bool           `json:"restart_required"`
+	Message         string         `json:"message,omitempty"`
+}
+
+// withConnectionPort adds connection_port to a cache: a cache that requires TLS
+// listens on 6380 only while its port field stays 6379.
+func withConnectionPort(db map[string]any) map[string]any {
+	if engine, _ := db["engine"].(string); client.IsCacheEngine(engine) {
+		if port, ok := client.ManagedDatabaseConnectionPort(db); ok {
+			db["connection_port"] = port
+		}
+	}
+	return db
+}
+
 type ManagedDatabaseListResult struct {
 	ListMeta
 	Databases []map[string]any `json:"databases"`
@@ -92,7 +113,7 @@ type CreateDatabaseReplicaInput struct {
 
 type CreateDBParameterGroupInput struct {
 	Name       string         `json:"name" jsonschema:"parameter group name"`
-	Engine     string         `json:"engine" jsonschema:"mysql, mariadb, or postgresql"`
+	Engine     string         `json:"engine" jsonschema:"mysql, mariadb, postgresql, valkey or redis"`
 	Parameters map[string]any `json:"parameters" jsonschema:"engine parameters as key/value pairs"`
 }
 
@@ -139,8 +160,15 @@ func createManagedDatabase(ctx context.Context, cl *client.Client, in CreateMana
 	if loc := resolveLocationID(in.LocationID, in.HypervisorGroupID); loc != "" {
 		body["location_id"] = loc
 	}
-	if in.ParameterGroupID != "" {
-		body["parameter_group_id"] = in.ParameterGroupID
+	for key, value := range map[string]string{
+		"parameter_group_id": in.ParameterGroupID,
+		"cache_topology":     in.CacheTopology,
+		"persistence_mode":   in.PersistenceMode,
+		"tls_mode":           in.TLSMode,
+	} {
+		if value != "" {
+			body[key] = value
+		}
 	}
 	return createManagedDatabaseAndWait(ctx, cl, func() (map[string]any, error) {
 		return cl.CreateManagedDatabase(ctx, body)
@@ -166,7 +194,7 @@ func createManagedDatabaseAndWait(ctx context.Context, cl *client.Client, create
 	if err != nil {
 		return ManagedDatabaseResult{}, err
 	}
-	return ManagedDatabaseResult{ManagedDatabase: obj}, nil
+	return ManagedDatabaseResult{ManagedDatabase: withConnectionPort(obj)}, nil
 }
 
 func getManagedDatabase(ctx context.Context, cl *client.Client, in GetManagedDatabaseInput) (ManagedDatabaseResult, error) {
@@ -174,13 +202,16 @@ func getManagedDatabase(ctx context.Context, cl *client.Client, in GetManagedDat
 	if err != nil {
 		return ManagedDatabaseResult{}, err
 	}
-	return ManagedDatabaseResult{ManagedDatabase: obj}, nil
+	return ManagedDatabaseResult{ManagedDatabase: withConnectionPort(obj)}, nil
 }
 
 func listManagedDatabases(ctx context.Context, cl *client.Client, _ ListManagedDatabasesInput) (ManagedDatabaseListResult, error) {
 	items, err := cl.ListManagedDatabases(ctx)
 	if err != nil {
 		return ManagedDatabaseListResult{}, err
+	}
+	for _, item := range items {
+		withConnectionPort(item)
 	}
 	return ManagedDatabaseListResult{Databases: items, Count: len(items)}, nil
 }
@@ -198,10 +229,14 @@ func deleteManagedDatabase(ctx context.Context, cl *client.Client, in DeleteMana
 }
 
 func restartManagedDatabase(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
-	if err := cl.RestartManagedDatabase(ctx, in.ID); err != nil {
+	message, err := cl.RestartManagedDatabaseWithMessage(ctx, in.ID)
+	if err != nil {
 		return OKResult{}, err
 	}
-	return okResult("database restart queued"), nil
+	if message == "" {
+		message = "database restart queued"
+	}
+	return okResult(message), nil
 }
 
 func resetManagedDatabasePassword(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (PasswordResult, error) {
@@ -213,12 +248,18 @@ func resetManagedDatabasePassword(ctx context.Context, cl *client.Client, in Man
 	return PasswordResult{Password: pw}, nil
 }
 
-func resizeManagedDatabase(ctx context.Context, cl *client.Client, in ResizeManagedDatabaseInput) (ManagedDatabaseResult, error) {
-	obj, err := cl.ResizeManagedDatabase(ctx, in.ID, map[string]any{"db_plan_id": in.DBPlanID})
+func resizeManagedDatabase(ctx context.Context, cl *client.Client, in ResizeManagedDatabaseInput) (ResizeManagedDatabaseResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, defaultCreateTimeout)
+	defer cancel()
+	out, err := cl.ResizeManagedDatabaseAndWait(ctx, in.ID, in.DBPlanID, pollInterval())
 	if err != nil {
-		return ManagedDatabaseResult{}, err
+		return ResizeManagedDatabaseResult{}, err
 	}
-	return ManagedDatabaseResult{ManagedDatabase: obj}, nil
+	return ResizeManagedDatabaseResult{
+		ManagedDatabase: withConnectionPort(out.Database),
+		RestartRequired: out.RestartRequired,
+		Message:         out.Message,
+	}, nil
 }
 
 func upgradeManagedDatabase(ctx context.Context, cl *client.Client, in UpgradeManagedDatabaseInput) (OKResult, error) {
@@ -313,7 +354,7 @@ func deleteDBParameterGroup(ctx context.Context, cl *client.Client, in DeleteDBP
 
 func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	// Databases.
-	Register(s, deps, Spec{Name: "user.managed_database.create", Description: "Create a managed database and wait until it is active." + locationIDAliasNote}, createManagedDatabase)
+	Register(s, deps, Spec{Name: "user.managed_database.create", Description: "Create a managed database (mysql, mariadb, postgresql) or managed cache (valkey, redis) and wait until it is active. A cache can be refused with 422 cache_not_supported_on_location or cache_topology_not_supported, or 409 node_upgrade_required; nothing is created. A cache result carries connection_port, the port to connect to. Cache ACL users are managed in the panel, not by a tool." + locationIDAliasNote}, createManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.list", Description: "List all managed databases owned by the caller."}, listManagedDatabases)
 	Register(s, deps, Spec{Name: "user.managed_database.get", Description: "Get a managed database by UUID."}, getManagedDatabase)
 	Register(s, deps, Spec{
@@ -321,16 +362,16 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 		Description: "Delete a managed database and wait until removed. DESTRUCTIVE: requires \"confirm\": true. By default the database's backups are kept and stay restorable (user.deleted_database_backup.list); set delete_backups true to delete them too. The result then carries backups {deleted, remaining, reason?}; a backup destination that refuses never fails the delete, retention finishes the removal.",
 		Destructive: true,
 	}, deleteManagedDatabase)
-	Register(s, deps, Spec{Name: "user.managed_database.restart", Description: "Restart a managed database. Refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore."}, restartManagedDatabase)
+	Register(s, deps, Spec{Name: "user.managed_database.restart", Description: "Restart a managed database; a resize that waits for a restart is applied by stopping and starting the server, and a server that is off is started (a few minutes of downtime). The result message says what happens. Refused with 409 task_running, database_busy, resize_pending, restart_pending (try again later), database_suspended, insufficient_host_memory, restart_refused or start_refused; nothing is stopped by a refusal. Also refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore."}, restartManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.reset_password", Description: "Reset the admin password; returns the new password once. Refused with 409 restore_not_activated until a restore-to-new database activates; no password is returned on refusal."}, resetManagedDatabasePassword)
-	Register(s, deps, Spec{Name: "user.managed_database.resize", Description: "Resize a managed database to a new plan. Refused with 409 restore_not_activated until a restore-to-new database activates; no plan change starts on refusal."}, resizeManagedDatabase)
+	Register(s, deps, Spec{Name: "user.managed_database.resize", Description: "Resize a managed database to a new plan and wait for the outcome. The new plan is billed when the resize is done; a failed resize puts the previous plan and price back and is returned as an error. A change already in progress (task_running, resize_pending, restart_pending) is waited for. restart_required true means the new size applies after user.managed_database.restart. Refused with 409 restore_not_activated until a restore-to-new database activates; no plan change starts on refusal."}, resizeManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.upgrade", Description: "Upgrade a managed database to a target engine version."}, upgradeManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.resync_replicas", Description: "Resync a managed database's replicas."}, resyncManagedDatabaseReplicas)
 	Register(s, deps, Spec{Name: "user.managed_database.retry", Description: "Retry a failed managed database provisioning."}, retryManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.acknowledge_error", Description: "Acknowledge a managed database's last error."}, acknowledgeManagedDatabaseError)
 
 	// Replica (get/delete via the managed_database tools by the replica's id).
-	Register(s, deps, Spec{Name: "user.db_replica.create", Description: "Create a read replica of a primary database and wait until active."}, createDatabaseReplica)
+	Register(s, deps, Spec{Name: "user.db_replica.create", Description: "Create a read replica of a primary database and wait until active. A valkey or redis primary with persistence_mode none (422 replica_needs_persistence) or one that requires TLS, which includes every public one (422 replica_tls_not_supported), cannot have replicas."}, createDatabaseReplica)
 
 	// Parameter groups.
 	Register(s, deps, Spec{Name: "user.db_parameter_group.create", Description: "Create a database parameter group."}, createDBParameterGroup)
