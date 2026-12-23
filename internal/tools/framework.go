@@ -363,7 +363,15 @@ func databaseRefusalHint(reason string) string {
 	case client.ReasonReplicaTLSNotSupported:
 		return "refused: a cache that requires TLS cannot have replicas"
 	case client.ReasonNodeUpgradeRequired:
-		return "refused: caches are not ready for this action here; tell the user to contact support"
+		return "refused: the server's host must be updated before this action can run; tell the user to contact support"
+	case client.ReasonRestartConfirmationRequired:
+		return "refused: this change restarts the database server and cuts active connections; nothing was changed. Confirm the restart (restart=\"now\" or confirm_restart=true), or send restart=\"later\" where supported"
+	case client.ReasonUpgradeInProgress:
+		return "refused: an engine version upgrade is already open on this database; wait until it finishes before changing the database"
+	case client.ReasonPolicyInUse:
+		return "refused: attached databases still use point-in-time recovery on this policy; detach them first"
+	case client.ReasonParameterGroupInUse:
+		return "refused: one or more databases still use this parameter group; switch or detach them first"
 	}
 	return ""
 }

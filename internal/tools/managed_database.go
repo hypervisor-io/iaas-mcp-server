@@ -262,11 +262,22 @@ func resizeManagedDatabase(ctx context.Context, cl *client.Client, in ResizeMana
 	}, nil
 }
 
-func upgradeManagedDatabase(ctx context.Context, cl *client.Client, in UpgradeManagedDatabaseInput) (OKResult, error) {
-	if err := cl.UpgradeManagedDatabase(ctx, in.ID, in.TargetVersion); err != nil {
-		return OKResult{}, err
+type UpgradeManagedDatabaseResult struct {
+	OK      bool   `json:"ok"`
+	TaskID  string `json:"task_id,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+func upgradeManagedDatabase(ctx context.Context, cl *client.Client, in UpgradeManagedDatabaseInput) (UpgradeManagedDatabaseResult, error) {
+	taskID, err := cl.UpgradeManagedDatabaseWithTask(ctx, in.ID, in.TargetVersion)
+	if err != nil {
+		return UpgradeManagedDatabaseResult{}, err
 	}
-	return okResult("database upgrade to " + in.TargetVersion + " queued"), nil
+	msg := fmt.Sprintf("Upgrade to %s started (asynchronous). It takes a backup first, moves status to \"upgrading\", and changes engine_version only after completion. Check progress with user.managed_database.get (watch engine_version, status, and last_error).", in.TargetVersion)
+	if taskID != "" {
+		msg += fmt.Sprintf(" Task ID: %s.", taskID)
+	}
+	return UpgradeManagedDatabaseResult{OK: true, TaskID: taskID, Message: msg}, nil
 }
 
 func resyncManagedDatabaseReplicas(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
@@ -365,7 +376,7 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.managed_database.restart", Description: "Restart a managed database; a resize that waits for a restart is applied by stopping and starting the server, and a server that is off is started (a few minutes of downtime). The result message says what happens. Refused with 409 task_running, database_busy, resize_pending, restart_pending (try again later), database_suspended, insufficient_host_memory, restart_refused or start_refused; nothing is stopped by a refusal. Also refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore."}, restartManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.reset_password", Description: "Reset the admin password; returns the new password once. Refused with 409 restore_not_activated until a restore-to-new database activates; no password is returned on refusal."}, resetManagedDatabasePassword)
 	Register(s, deps, Spec{Name: "user.managed_database.resize", Description: "Resize a managed database to a new plan and wait for the outcome (until resize_pending is false). The new plan is billed when the resize is done; a failed resize puts the previous plan and price back and is returned as an error. A change already in progress (task_running, resize_pending, restart_pending) is waited for. restart_required true means the new size applies after user.managed_database.restart. Refused with 409 restore_not_activated until a restore-to-new database activates; no plan change starts on refusal."}, resizeManagedDatabase)
-	Register(s, deps, Spec{Name: "user.managed_database.upgrade", Description: "Upgrade a managed database to a target engine version."}, upgradeManagedDatabase)
+	Register(s, deps, Spec{Name: "user.managed_database.upgrade", Description: "Start an asynchronous in-place engine version upgrade on a managed database. This tool ONLY starts the upgrade (sent once; do not retry blindly on a lost reply or 5xx). A backup runs first, then status moves to \"upgrading\", and engine_version changes only after completion. Poll user.managed_database.get to check engine_version, status, and last_error. Refused with 409 upgrade_in_progress while an upgrade is open, or 409 node_upgrade_required when the host needs an update."}, upgradeManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.resync_replicas", Description: "Resync a managed database's replicas."}, resyncManagedDatabaseReplicas)
 	Register(s, deps, Spec{Name: "user.managed_database.retry", Description: "Retry a failed managed database provisioning."}, retryManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.acknowledge_error", Description: "Acknowledge a managed database's last error."}, acknowledgeManagedDatabaseError)
@@ -380,7 +391,7 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.db_parameter_group.update", Description: "Update a parameter group's name or parameters."}, updateDBParameterGroup)
 	Register(s, deps, Spec{
 		Name:        "user.db_parameter_group.delete",
-		Description: "Delete a database parameter group. DESTRUCTIVE: requires \"confirm\": true.",
+		Description: "Delete a database parameter group. DESTRUCTIVE: requires \"confirm\": true. Refused with 409 parameter_group_in_use while any database or cache still uses it.",
 		Destructive: true,
 	}, deleteDBParameterGroup)
 }

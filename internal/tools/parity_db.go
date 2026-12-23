@@ -30,6 +30,18 @@ type DBRestorePitrInput struct {
 type DBApplyParameterGroupInput struct {
 	ID               string `json:"id" jsonschema:"UUID of the managed database"`
 	ParameterGroupID string `json:"parameter_group_id" jsonschema:"UUID of the parameter group to apply"`
+	Restart          string `json:"restart,omitempty" jsonschema:"optional: now or later. now restarts the database and cuts active connections. later applies live settings and keeps the rest until the next restart (restart_pending: true). Omit to fail with 409 restart_confirmation_required if a restart is needed."`
+}
+
+type DBApplyParameterGroupResult struct {
+	OK             bool   `json:"ok"`
+	RestartPending bool   `json:"restart_pending,omitempty"`
+	Message        string `json:"message,omitempty"`
+}
+
+type RetryPitrInput struct {
+	ID             string `json:"id" jsonschema:"UUID of the managed database"`
+	ConfirmRestart bool   `json:"confirm_restart,omitempty" jsonschema:"must be true to confirm the one-time engine restart (cuts active connections); otherwise the API refuses with 409 restart_confirmation_required"`
 }
 
 type UpdateInstanceBackupPolicyInput struct {
@@ -118,18 +130,37 @@ func restoreManagedDatabasePitr(ctx context.Context, cl *client.Client, in DBRes
 	return okResult("point-in-time restore queued"), nil
 }
 
-func retryManagedDatabasePitr(ctx context.Context, cl *client.Client, in ManagedDatabaseIDInput) (OKResult, error) {
-	if err := cl.RetryManagedDatabasePitr(ctx, in.ID); err != nil {
+func retryManagedDatabasePitr(ctx context.Context, cl *client.Client, in RetryPitrInput) (OKResult, error) {
+	if err := cl.RetryManagedDatabasePitrWithOptions(ctx, in.ID, in.ConfirmRestart); err != nil {
 		return OKResult{}, err
 	}
 	return okResult("PITR configuration retry queued"), nil
 }
 
-func applyDatabaseParameterGroup(ctx context.Context, cl *client.Client, in DBApplyParameterGroupInput) (OKResult, error) {
-	if err := cl.ApplyDatabaseParameterGroup(ctx, in.ID, map[string]any{"parameter_group_id": in.ParameterGroupID}); err != nil {
-		return OKResult{}, err
+func applyDatabaseParameterGroup(ctx context.Context, cl *client.Client, in DBApplyParameterGroupInput) (DBApplyParameterGroupResult, error) {
+	switch in.Restart {
+	case "", "now", "later":
+	default:
+		return DBApplyParameterGroupResult{}, fmt.Errorf("restart must be now or later")
 	}
-	return okResult("parameter group applied"), nil
+	body := map[string]any{"parameter_group_id": in.ParameterGroupID}
+	if in.Restart != "" {
+		body["restart"] = in.Restart
+	}
+	res, err := cl.ApplyDatabaseParameterGroupWithResult(ctx, in.ID, body)
+	if err != nil {
+		return DBApplyParameterGroupResult{}, err
+	}
+	pending, _ := res["restart_pending"].(bool)
+	msg, _ := res["message"].(string)
+	if msg == "" {
+		if pending {
+			msg = "live settings applied; remaining settings wait for the next restart"
+		} else {
+			msg = "parameter group applied"
+		}
+	}
+	return DBApplyParameterGroupResult{OK: true, RestartPending: pending, Message: msg}, nil
 }
 
 func updateInstanceBackupPolicy(ctx context.Context, cl *client.Client, in UpdateInstanceBackupPolicyInput) (BackupPolicyResult, error) {
@@ -229,8 +260,8 @@ func registerParityDBTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.managed_database.promote", Description: "Promote a managed database replica to primary."}, promoteManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.restore", Description: "Restore a managed database from a backup."}, restoreManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.restore_pitr", Description: "Restore a managed database to a point in time."}, restoreManagedDatabasePitr)
-	Register(s, deps, Spec{Name: "user.managed_database.retry_pitr", Description: "Retry a managed database's PITR configuration."}, retryManagedDatabasePitr)
-	Register(s, deps, Spec{Name: "user.managed_database.apply_parameter_group", Description: "Apply a parameter group to a managed database. Refused with 409 restore_not_activated until a restore-to-new database activates, including a failed restore; no configuration is applied on refusal."}, applyDatabaseParameterGroup)
+	Register(s, deps, Spec{Name: "user.managed_database.retry_pitr", Description: "Retry a managed database's PITR configuration. Restarting the engine cuts active connections: pass confirm_restart true to accept the one-time restart; otherwise the API returns 409 restart_confirmation_required."}, retryManagedDatabasePitr)
+	Register(s, deps, Spec{Name: "user.managed_database.apply_parameter_group", Description: "Apply a parameter group to a managed database. Set restart to \"now\" (restarts the database and cuts active connections) or \"later\" (applies settings that need no restart and leaves restart_pending true until the next restart). Without restart, returns 409 restart_confirmation_required when the change needs a restart and nothing changes. Refused with 409 node_upgrade_required when the host needs an update, 409 upgrade_in_progress during an engine upgrade, or 409 restore_not_activated until a restore-to-new database activates."}, applyDatabaseParameterGroup)
 
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.update", Description: "Update an instance backup policy (all fields required)."}, updateInstanceBackupPolicy)
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.reset_failures", Description: "Reset an instance backup policy's failure counters."}, resetInstanceBackupPolicyFailures)
