@@ -258,8 +258,8 @@ func deleteS3AccessKey(ctx context.Context, cl *client.Client, in DeleteS3Access
 func registerS3Tools(s *mcp.Server, deps Deps) {
 	// Buckets.
 	Register(s, deps, Spec{Name: "user.s3_bucket.create", Description: "Create an S3 bucket (read back by name; create returns no id). The name must be unique across the whole platform (every account and S3 server, deleted buckets included) and follow the AWS S3 naming rules: 3-63 characters; lowercase letters, digits, dots and hyphens only; begin and end with a letter or digit; no two adjacent dots; not formatted as an IP address; no xn--, sthree- or amzn-s3-demo- prefix; no -s3alias, --ol-s3, .mrap, --x-s3 or --table-s3 suffix. A taken or invalid name is refused with 422 (errors.name) and nothing is created."}, createS3Bucket)
-	Register(s, deps, Spec{Name: "user.s3_bucket.list", Description: "List all S3 buckets owned by the caller."}, listS3Buckets)
-	Register(s, deps, Spec{Name: "user.s3_bucket.get", Description: "Get an S3 bucket by UUID, including its access credentials and endpoint."}, getS3Bucket)
+	Register(s, deps, Spec{Name: "user.s3_bucket.list", Description: "List all S3 buckets owned by the caller. s3_server.endpoint is the address S3 tools use. s3_server.bandwidth_metered false means bandwidth is unmetered: the bandwidth fields are not measured or enforced (absent on older panels)."}, listS3Buckets)
+	Register(s, deps, Spec{Name: "user.s3_bucket.get", Description: "Get an S3 bucket by UUID, including its access credentials and endpoint (the address S3 tools use). s3_server.bandwidth_metered false means bandwidth is unmetered: the bandwidth fields are not measured or enforced (absent on older panels)."}, getS3Bucket)
 	Register(s, deps, Spec{Name: "user.s3_bucket.set_acl", Description: "Set a bucket's ACL (public, private, upload, or download)."}, setS3BucketACL)
 	Register(s, deps, Spec{
 		Name:        "user.s3_bucket.delete",

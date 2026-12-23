@@ -24,7 +24,7 @@ func s3Mock() http.Handler {
 	mux.HandleFunc("GET /object-storage/bucket/{id}", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"success":    true,
-			"bucket":     map[string]any{"id": r.PathValue("id"), "name": "assets"},
+			"bucket":     map[string]any{"id": r.PathValue("id"), "name": "assets", "s3_server": map[string]any{"bandwidth_metered": false}},
 			"access_key": "ak_public",
 			"secret_key": "sk_secret",
 			"endpoint":   "https://s3.example.com",
@@ -93,6 +93,10 @@ func TestS3Bucket_Lifecycle(t *testing.T) {
 	unmarshalResult(t, res, &got)
 	if got.AccessKey != "ak_public" || got.Endpoint == "" {
 		t.Errorf("get creds = %q / endpoint %q, want populated", got.AccessKey, got.Endpoint)
+	}
+
+	if server, _ := got.Bucket["s3_server"].(map[string]any); server["bandwidth_metered"] != false {
+		t.Errorf("get s3_server = %v, want bandwidth_metered false passed through", got.Bucket["s3_server"])
 	}
 
 	res = callTool(t, cs, "user.s3_bucket.attach_key", map[string]any{"bucket_id": "bkt-1", "key_id": "key-1", "permission": "readwrite"})
