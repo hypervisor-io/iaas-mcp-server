@@ -15,7 +15,10 @@ import (
 type cacheAPI struct {
 	mu         sync.Mutex
 	createBody map[string]any
-	taskStatus string
+	taskStatus string // "failed" takes the resize back
+	old        bool   // an older panel: no resize_pending
+	left       int    // reads that still show the resize as pending
+	reads      int
 	resized    bool
 }
 
@@ -29,13 +32,23 @@ func (a *cacheAPI) handler() http.Handler {
 		})
 	}
 	row := func() map[string]any {
-		plan := "plan-1"
-		if a.resized && a.taskStatus != "failed" {
-			plan = "plan-2"
+		plan, pending := "plan-1", false
+		if a.resized {
+			a.reads++
+			plan, pending = "plan-2", a.left > 0
+			if pending {
+				a.left--
+			} else if a.taskStatus == "failed" {
+				plan = "plan-1"
+			}
 		}
-		return map[string]any{"id": "db-1", "instance_id": "vm-1", "engine": "valkey", "status": "active", "port": 6379,
+		db := map[string]any{"id": "db-1", "instance_id": "vm-1", "engine": "valkey", "status": "active", "port": 6379,
 			"tls_mode": "required", "persistence_mode": "none", "cache_topology": "standalone", "db_plan_id": plan,
 			"instance": map[string]any{"pending_restart": a.resized}}
+		if !a.old {
+			db["resize_pending"] = pending
+		}
+		return db
 	}
 	on("POST /databases", func(r *http.Request) any {
 		a.createBody = map[string]any{}
@@ -55,7 +68,7 @@ func (a *cacheAPI) handler() http.Handler {
 	on("GET /tasks", func(*http.Request) any {
 		data := []any{}
 		if a.resized {
-			data = append(data, map[string]any{"id": "t-1", "name": "Resizing managed database", "status": a.taskStatus})
+			data = append(data, map[string]any{"id": "t-1", "name": "Resizing managed database", "message": "The server refused the new size."})
 		}
 		return map[string]any{"data": data}
 	})
@@ -67,7 +80,7 @@ func (a *cacheAPI) handler() http.Handler {
 
 func TestManagedCache_CreateFieldsResizeAndRestart(t *testing.T) {
 	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
-	api := &cacheAPI{taskStatus: "completed"}
+	api := &cacheAPI{left: 3}
 	cs := connectSession(t, api.handler())
 
 	var created tools.ManagedDatabaseResult
@@ -105,11 +118,22 @@ func TestManagedCache_CreateFieldsResizeAndRestart(t *testing.T) {
 
 func TestManagedCache_FailedResizeIsAnError(t *testing.T) {
 	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
-	cs := connectSession(t, (&cacheAPI{taskStatus: "failed"}).handler())
+	cs := connectSession(t, (&cacheAPI{taskStatus: "failed", left: 3}).handler())
 	res := callTool(t, cs, "user.managed_database.resize", map[string]any{"id": "db-1", "db_plan_id": "plan-2"})
 	body, _ := json.Marshal(res.Content)
-	if !res.IsError || !strings.Contains(string(body), "previous plan and price are back") {
+	if !res.IsError || !strings.Contains(string(body), "previous plan and price are back") || !strings.Contains(string(body), "The server refused the new size.") {
 		t.Fatalf("result = %s", body)
+	}
+}
+
+func TestManagedCache_ResizeOnAnOlderPanel(t *testing.T) {
+	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
+	api := &cacheAPI{old: true}
+	cs := connectSession(t, api.handler())
+	var resized tools.ResizeManagedDatabaseResult
+	unmarshalResult(t, callTool(t, cs, "user.managed_database.resize", map[string]any{"id": "db-1", "db_plan_id": "plan-2"}), &resized)
+	if resized.ManagedDatabase["db_plan_id"] != "plan-2" || api.reads < 12 {
+		t.Fatalf("resize = %+v, reads = %d", resized, api.reads)
 	}
 }
 
