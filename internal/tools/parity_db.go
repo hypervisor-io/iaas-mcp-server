@@ -118,7 +118,7 @@ type TestDBBackupPolicyConnectionInput struct {
 // DBBackupInput is the input of user.managed_database.backup.
 type DBBackupInput struct {
 	ID         string `json:"id" jsonschema:"UUID of the managed database"`
-	BackupType string `json:"backup_type,omitempty" jsonschema:"optional: full (default) or incremental. An incremental is only taken when the database can take one (a backup policy attached, a completed full backup to build on, PostgreSQL with point-in-time recovery active, not a replica); otherwise the API refuses with a reason and nothing is started"`
+	BackupType string `json:"backup_type,omitempty" jsonschema:"optional: full (default) or incremental. An incremental requires a backup policy attached, a completed full backup, PostgreSQL with point-in-time recovery active, and a primary; a MySQL or MariaDB incremental whose latest full backup cannot be built on is taken as a full backup and the message says so; any other unmet prerequisite is refused with 409 and nothing is started"`
 }
 
 func backupManagedDatabase(ctx context.Context, cl *client.Client, in DBBackupInput) (ObjectResult, error) {
@@ -296,7 +296,7 @@ func testDBBackupPolicyConnection(ctx context.Context, cl *client.Client, in Tes
 }
 
 func registerParityDBTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.managed_database.backup", Description: "Take an on-demand backup of a managed database. Optional backup_type: full (default) or incremental. Both types refuse with 409 backup_in_progress for a pending/in_progress backup, database_busy for nonterminal work on the actual source VM, restore_not_activated, recovery_in_progress or pitr_reopen_in_progress. Incrementals additionally require a policy and usable full parent, PostgreSQL PITR active, and a primary; never silently falls back to full. Sent once; a transport/5xx/invalid dispatch acknowledgement can leave pending backup/task ownership. Inspect backups and tasks before retrying; acceptance is not completion."}, backupManagedDatabase)
+	Register(s, deps, Spec{Name: "user.managed_database.backup", Description: "Take an on-demand backup of a managed database. Optional backup_type: full (default) or incremental. Both types refuse with 409 backup_in_progress for a pending/in_progress backup, database_busy for nonterminal work on the actual source VM, restore_not_activated, recovery_in_progress or pitr_reopen_in_progress. Incrementals additionally require a policy, a completed full backup, PostgreSQL PITR active, and a primary. A MySQL or MariaDB incremental whose latest full backup cannot be built on is taken as a full backup and the message says so; nothing else falls back to full. Sent once; a transport/5xx/invalid dispatch acknowledgement can leave pending backup/task ownership. Inspect backups and tasks before retrying; acceptance is not completion."}, backupManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.promote", Description: "Promote a managed database replica to primary."}, promoteManagedDatabase)
 	Register(s, deps, Spec{
 		Name:           "user.managed_database.restore",
