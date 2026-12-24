@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Database restores and backup storage (VirtConsole 3.5.5): the database backup policy tools pass through the read-only `pitr_warning`; the point-in-time restore tools and the policy tools say when each engine sends its logs (PostgreSQL continuously, MySQL and MariaDB with each incremental backup). The typed refusals `target_time_out_of_range` (422, also a time between two restorable spans; the panel's nearest times are passed through) and `needed_by_backups` (409 on `user.s3_bucket.delete` and `user.s3_access_key.delete`) come with a hint about what to do next.
 - Breaking change for callers (VirtConsole 3.5.5 sync fixes): `user.managed_database.upgrade`, `.retry`, `.restore`, `.restore_pitr`, `.restart`, and `.apply_parameter_group` when `restart="now"` now require `"confirm": true`. Without it they change nothing and explain the downtime, active connections cut, data overwritten/rebuilt, or lack of downgrade, telling the agent to ask the user first.
 - All restart-consent hints and tool descriptions (`framework.go`, `apply_parameter_group`, `retry_pitr`, `db_backup_policy.attach_database`, `db_backup_policy.detach_database`) now instruct agents to ask the user first (and prefer `restart="later"` where supported) rather than confirming automatically.
 - `user.managed_database.upgrade` accepts optional `parameter_group_id` (attaches a group for the target version; apply afterwards with consent) and returns the panel's own message noting offline time and no downgrade.

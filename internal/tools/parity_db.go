@@ -26,7 +26,7 @@ type DBRestoreInput struct {
 
 type DBRestorePitrInput struct {
 	ID         string `json:"id" jsonschema:"UUID of the managed database"`
-	TargetTime string `json:"target_time" jsonschema:"point-in-time to restore to (a date/time)"`
+	TargetTime string `json:"target_time" jsonschema:"point in time to restore to (ISO 8601; no offset means UTC). MySQL and MariaDB: a time up to the last incremental backup, and there can be gaps"`
 	Confirmation
 }
 
@@ -306,7 +306,7 @@ func registerParityDBTools(s *mcp.Server, deps Deps) {
 	}, restoreManagedDatabase)
 	Register(s, deps, Spec{
 		Name:           "user.managed_database.restore_pitr",
-		Description:    "Restore a managed database to a point in time. DESTRUCTIVE: requires \"confirm\": true. Overwrites the running database to target_time (data after target_time is lost, no way back) and takes the database offline while restoring. Ask the user first. Send \"confirm\": true only when the user agreed.",
+		Description:    "Restore a managed database to a point in time. DESTRUCTIVE: requires \"confirm\": true. Overwrites the running database to target_time (data after target_time is lost, no way back) and takes the database offline while restoring. PostgreSQL sends its WAL continuously; MySQL and MariaDB send their binary logs only with each incremental backup, so they can be restored up to the last incremental backup, and with incremental backups off only to the backups themselves. A time that cannot be restored is refused with 422 target_time_out_of_range and nothing changes. Ask the user first. Send \"confirm\": true only when the user agreed.",
 		Destructive:    true,
 		ConfirmRefusal: "refusing user.managed_database.restore_pitr: point-in-time restore OVERWRITES the running database to target_time (data after target_time is lost, no way back) and takes the database offline while restoring. Ask the user first. Send \"confirm\": true only when the user agreed to overwrite this database.",
 	}, restoreManagedDatabasePitr)
@@ -316,7 +316,7 @@ func registerParityDBTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.update", Description: "Update an instance backup policy (all fields required)."}, updateInstanceBackupPolicy)
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.reset_failures", Description: "Reset an instance backup policy's failure counters."}, resetInstanceBackupPolicyFailures)
 
-	Register(s, deps, Spec{Name: "user.db_backup_policy.update", Description: "Update a database backup policy's fields."}, updateDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.update", Description: "Update a database backup policy's fields. The result can carry pitr_warning (see user.db_backup_policy.get): tell the user when it is set."}, updateDBBackupPolicy)
 	Register(s, deps, Spec{Name: "user.db_backup_policy.reset_failures", Description: "Reset a database backup policy's failure counters."}, resetDBBackupPolicyFailures)
 	Register(s, deps, Spec{Name: "user.db_backup_policy.test_connection", Description: "Test a database backup policy's S3 connection."}, testDBBackupPolicyConnection)
 }

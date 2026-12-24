@@ -250,9 +250,9 @@ func registerBackupPolicyTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.detach_instance", Description: "Detach an instance from a backup policy."}, detachInstanceBackupPolicy)
 
 	// DB backup policies.
-	Register(s, deps, Spec{Name: "user.db_backup_policy.create", Description: "Create a database backup policy (S3 destination)."}, createDBBackupPolicy)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.list", Description: "List all database backup policies."}, listDBBackupPolicies)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.get", Description: "Get a database backup policy by UUID."}, getDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.create", Description: "Create a database backup policy (S3 destination). With pitr_enabled, PostgreSQL sends its WAL continuously; MySQL and MariaDB send their binary logs only with each incremental backup, so incremental_frequency \"none\" lets them be restored only to the backups themselves. The result then carries pitr_warning: tell the user."}, createDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.list", Description: "List all database backup policies. pitr_warning (read only, null when there is nothing to say, absent on older panels) says what point-in-time recovery cannot do with the policy's settings."}, listDBBackupPolicies)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.get", Description: "Get a database backup policy by UUID. pitr_warning (read only, null when there is nothing to say, absent on older panels) says what point-in-time recovery cannot do with the policy's settings."}, getDBBackupPolicy)
 	Register(s, deps, Spec{
 		Name:           "user.db_backup_policy.delete",
 		Description:    "Delete a database backup policy. DESTRUCTIVE: requires \"confirm\": true. Ask the user first. Refused with 409 policy_in_use while an attached database has point-in-time recovery set up (detach it first), or 409 policy_holds_deleted_database_backups.",

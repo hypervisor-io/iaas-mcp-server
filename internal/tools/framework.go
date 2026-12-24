@@ -221,6 +221,13 @@ func mapToolError(spec Spec, err error) error {
 // gateway chargeback (HTTP 403, or 422 on a billed create).
 const reasonAccountLocked = "account_locked"
 
+// Typed refusals of a point-in-time restore (422, a time that cannot be restored)
+// and of an S3 access key or bucket delete (409, backups of deleted databases).
+const (
+	reasonTargetTimeOutOfRange = "target_time_out_of_range"
+	reasonNeededByBackups      = "needed_by_backups"
+)
+
 // Typed 503 refusals of a VPC create or a subnet create on a Proxmox location.
 //
 //   - vpc_network_unavailable: the location cannot take the network (a lasting
@@ -378,6 +385,10 @@ func databaseRefusalHint(reason string) string {
 		return "refused: attached databases still use point-in-time recovery on this policy; detach them first"
 	case client.ReasonParameterGroupInUse:
 		return "refused: one or more databases still use this parameter group; switch or detach them first"
+	case reasonTargetTimeOutOfRange:
+		return "refused: the database cannot be restored to that time and nothing was changed. The message names the window or the nearest times that can be restored; show them to the user and let the user choose, do not pick another time yourself"
+	case reasonNeededByBackups:
+		return "refused: backups of deleted databases still need this storage, so nothing was deleted and repeating the call will not help until those backups are gone (user.deleted_database_backup.list shows them). Deleting backups is permanent: ask the user first"
 	}
 	return ""
 }

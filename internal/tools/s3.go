@@ -263,7 +263,7 @@ func registerS3Tools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.s3_bucket.set_acl", Description: "Set a bucket's ACL (public, private, upload, or download)."}, setS3BucketACL)
 	Register(s, deps, Spec{
 		Name:        "user.s3_bucket.delete",
-		Description: "Delete an S3 bucket. DESTRUCTIVE: requires \"confirm\": true. The delete is queued (HTTP 202, status deleting) and finishes asynchronously; check the bucket (delete_state deleting or failed, delete_error) and call delete again to retry a failed one. A delete already running answers 409 delete_in_progress.",
+		Description: "Delete an S3 bucket. DESTRUCTIVE: requires \"confirm\": true. The delete is queued (HTTP 202, status deleting) and finishes asynchronously; check the bucket (delete_state deleting or failed, delete_error) and call delete again to retry a failed one. A delete already running answers 409 delete_in_progress. A bucket that holds backups of deleted databases is refused with 409 needed_by_backups.",
 		Destructive: true,
 	}, deleteS3Bucket)
 	Register(s, deps, Spec{Name: "user.s3_bucket.list_keys", Description: "List access keys attached to a bucket."}, listS3BucketKeys)
@@ -278,7 +278,7 @@ func registerS3Tools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.s3_access_key.update", Description: "Update an S3 access key's name or active state."}, updateS3AccessKey)
 	Register(s, deps, Spec{
 		Name:        "user.s3_access_key.delete",
-		Description: "Delete an S3 access key and remove its credentials from the storage servers. DESTRUCTIVE: requires \"confirm\": true. If a storage server cannot be reached or refuses, the key is kept and the call fails with a 502 (storage_unreachable or remote_delete_failed); repeat it.",
+		Description: "Delete an S3 access key and remove its credentials from the storage servers. DESTRUCTIVE: requires \"confirm\": true. If a storage server cannot be reached or refuses, the key is kept and the call fails with a 502 (storage_unreachable or remote_delete_failed); repeat it. A key that backups of deleted databases are reached with is refused with 409 needed_by_backups.",
 		Destructive: true,
 	}, deleteS3AccessKey)
 }
