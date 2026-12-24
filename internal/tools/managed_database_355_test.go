@@ -128,7 +128,7 @@ func TestManagedDatabase355_ConfirmGatesAndUserFirst(t *testing.T) {
 		want string
 	}{
 		{"user.managed_database.upgrade", map[string]any{"id": "db-1", "target_version": "8.4"}, "OFFLINE"},
-		{"user.managed_database.retry", map[string]any{"id": "db-1"}, "REBUILDS"},
+		{"user.managed_database.retry", map[string]any{"id": "db-1", "confirm_data_loss": true}, "rebuilds the server, all data on it is deleted"},
 		{"user.managed_database.restore", map[string]any{"id": "db-1", "backup_id": "b-1"}, "OVERWRITES"},
 		{"user.managed_database.restore_pitr", map[string]any{"id": "db-1", "target_time": "2026-12-01T00:00:00Z"}, "OVERWRITES"},
 		{"user.managed_database.restart", map[string]any{"id": "db-1"}, "active connections"},
@@ -189,6 +189,39 @@ func TestManagedDatabase355_ApplyParameterGroupPlatformSettings(t *testing.T) {
 	}
 	if len(rawBodies) != 2 {
 		t.Fatalf("expected only 2 HTTP calls, got %d", len(rawBodies))
+	}
+}
+
+func TestManagedDatabase355_RetryConfirmDataLossPassthrough(t *testing.T) {
+	var seen []map[string]any
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /database/{id}/retry", func(w http.ResponseWriter, r *http.Request) {
+		body := map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seen = append(seen, body)
+		if body["confirm_data_loss"] != true {
+			writeJSON(w, 409, map[string]any{"success": false, "reason": "data_loss_confirmation_required", "message": "confirm_data_loss must be true"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"success": true, "message": "retry queued"})
+	})
+	cs := connectSession(t, mux)
+
+	// confirm_data_loss=false must be forwarded unchanged, never auto-filled to true.
+	res := callTool(t, cs, "user.managed_database.retry", map[string]any{"id": "db-1", "confirm": true, "confirm_data_loss": false})
+	if !res.IsError || !strings.Contains(resultText(t, res), "data_loss_confirmation_required") {
+		t.Fatalf("expected data_loss_confirmation_required, got %s", resultText(t, res))
+	}
+	if len(seen) != 1 || seen[0]["confirm_data_loss"] != false {
+		t.Fatalf("expected confirm_data_loss=false passed unchanged, got %v", seen)
+	}
+
+	// confirm_data_loss=true succeeds and forwards true.
+	res = callTool(t, cs, "user.managed_database.retry", map[string]any{"id": "db-1", "confirm": true, "confirm_data_loss": true})
+	var ok tools.OKResult
+	unmarshalResult(t, res, &ok)
+	if !ok.OK || len(seen) != 2 || seen[1]["confirm_data_loss"] != true {
+		t.Fatalf("retry with confirm_data_loss=true = %+v seen=%v", ok, seen)
 	}
 }
 

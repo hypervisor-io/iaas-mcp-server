@@ -67,7 +67,8 @@ type RestartManagedDatabaseInput struct {
 }
 
 type RetryManagedDatabaseInput struct {
-	ID string `json:"id" jsonschema:"UUID of the managed database"`
+	ID              string `json:"id" jsonschema:"UUID of the managed database"`
+	ConfirmDataLoss bool   `json:"confirm_data_loss" jsonschema:"Required. Must be true to confirm that retrying rebuilds the server and all data on it is deleted."`
 	Confirmation
 }
 
@@ -307,7 +308,7 @@ func resyncManagedDatabaseReplicas(ctx context.Context, cl *client.Client, in Ma
 }
 
 func retryManagedDatabase(ctx context.Context, cl *client.Client, in RetryManagedDatabaseInput) (OKResult, error) {
-	if err := cl.RetryManagedDatabase(ctx, in.ID); err != nil {
+	if err := cl.RetryManagedDatabaseWithOptions(ctx, in.ID, in.ConfirmDataLoss); err != nil {
 		return OKResult{}, err
 	}
 	return okResult("database retry queued"), nil
@@ -410,9 +411,9 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.managed_database.resync_replicas", Description: "Resync a managed database's replicas."}, resyncManagedDatabaseReplicas)
 	Register(s, deps, Spec{
 		Name:           "user.managed_database.retry",
-		Description:    "Rebuild a managed database server from its image. DESTRUCTIVE: requires \"confirm\": true. Despite the name, this is NOT a resume: it rebuilds the backing VM from scratch (offline, data can be overwritten/lost), and the panel currently only refuses deploys younger than 10 minutes (not healthy active databases). Ask the user first.",
+		Description:    "Rebuild a managed database server from its image. DESTRUCTIVE: rebuilds the server, all data on it is deleted. Requires \"confirm\": true and \"confirm_data_loss\": true (passed unchanged to the API; never auto-filled). Despite the name, this is NOT a resume; the panel refuses without confirm_data_loss=true (409 data_loss_confirmation_required). Ask the user first.",
 		Destructive:    true,
-		ConfirmRefusal: "refusing user.managed_database.retry: this REBUILDS the backing database server from scratch from its image (not a resume), taking it offline and overwriting/losing data; the panel currently only refuses deploys started less than 10 minutes ago, not healthy active databases. Ask the user first. Send \"confirm\": true only when the user agreed to rebuild this database.",
+		ConfirmRefusal: "refusing user.managed_database.retry: this rebuilds the server, all data on it is deleted (not a resume). Ask the user first. Send \"confirm\": true and \"confirm_data_loss\": true only when the user agreed to rebuild this database and lose all data on it.",
 	}, retryManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.acknowledge_error", Description: "Acknowledge a managed database's last error."}, acknowledgeManagedDatabaseError)
 
