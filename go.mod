@@ -5,7 +5,7 @@ module github.com/hypervisor-io/iaas-mcp-server
 go 1.25.8
 
 require (
-	github.com/hypervisor-io/terraform-provider-iaas v0.5.1-0.20261222090602-97d00c990f1b
+	github.com/hypervisor-io/terraform-provider-iaas v0.5.1-0.20261225122246-349ba5a7a212
 	github.com/modelcontextprotocol/go-sdk v1.6.1
 )
 
