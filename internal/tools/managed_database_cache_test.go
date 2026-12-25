@@ -111,6 +111,9 @@ func TestManagedCache_CreateFieldsResizeAndRestart(t *testing.T) {
 	if !resized.RestartRequired || resized.ManagedDatabase["db_plan_id"] != "plan-2" {
 		t.Errorf("resize = %+v", resized)
 	}
+	if resized.Message != "Resize started." {
+		t.Errorf("resize message = %q, want %q", resized.Message, "Resize started.")
+	}
 
 	var ok tools.OKResult
 	unmarshalResult(t, callTool(t, cs, "user.managed_database.restart", map[string]any{"id": "db-1", "confirm": true}), &ok)
@@ -138,6 +141,22 @@ func TestManagedCache_ResizeOnAnOlderPanel(t *testing.T) {
 	if resized.ManagedDatabase["db_plan_id"] != "plan-2" || api.reads < 12 {
 		t.Fatalf("resize = %+v, reads = %d", resized, api.reads)
 	}
+	if !strings.Contains(resized.Message, "Resize started. This panel does not report whether a resize finished.") || !strings.Contains(resized.Message, "user.task.list") {
+		t.Errorf("older-panel resize message = %q", resized.Message)
+	}
+	listed, err := cs.ListTools(context.Background(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tl := range listed.Tools {
+		if tl.Name == "user.managed_database.resize" {
+			if !strings.Contains(tl.Description, "A panel that sends no resize_pending does not report the outcome") {
+				t.Errorf("resize description lacks older-panel note: %q", tl.Description)
+			}
+			return
+		}
+	}
+	t.Fatal("user.managed_database.resize not found in ListTools")
 }
 
 func TestMapError_ManagedDatabaseRefusals(t *testing.T) {
