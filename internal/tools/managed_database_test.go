@@ -117,75 +117,107 @@ func TestManagedDatabase_DeleteConfirmConverges(t *testing.T) {
 
 func TestManagedDatabaseDelete_PublicIPInFlightRefusal(t *testing.T) {
 	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
-	var deletes, shows atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("DELETE /database/{id}", func(w http.ResponseWriter, r *http.Request) {
-		deletes.Add(1)
-		w.Header().Set("Retry-After", "120")
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"success": false,
-			"reason":  "public_ip_operation_in_flight",
-			"message": "A public IP change is still in progress for this database.",
-		})
-	})
-	mux.HandleFunc("GET /database/{id}", func(w http.ResponseWriter, r *http.Request) {
-		shows.Add(1)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":          true,
-			"managed_database": map[string]any{"id": r.PathValue("id"), "status": "active"},
-		})
-	})
+	for _, tc := range []struct {
+		name    string
+		message string
+	}{
+		{
+			name:    "database",
+			message: "The database cannot be deleted right now because a change to its public address is still being applied. Try again in a couple of minutes.",
+		},
+		{
+			name:    "cache",
+			message: "The cache cannot be deleted right now because a change to its public address is still being applied. Try again in a couple of minutes.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var deletes, shows atomic.Int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("DELETE /database/{id}", func(w http.ResponseWriter, r *http.Request) {
+				deletes.Add(1)
+				w.Header().Set("Retry-After", "120")
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"success": false,
+					"reason":  "public_ip_operation_in_flight",
+					"message": tc.message,
+				})
+			})
+			mux.HandleFunc("GET /database/{id}", func(w http.ResponseWriter, r *http.Request) {
+				shows.Add(1)
+				writeJSON(w, http.StatusOK, map[string]any{
+					"success":          true,
+					"managed_database": map[string]any{"id": r.PathValue("id"), "status": "active"},
+				})
+			})
 
-	cs := connectProductionClientSession(t, mux)
-	res := callTool(t, cs, "user.managed_database.delete", map[string]any{"id": "db-1", "confirm": true})
-	if !res.IsError {
-		t.Fatalf("expected error result for 409 public_ip_operation_in_flight, got success: %s", resultText(t, res))
-	}
-	msg := resultText(t, res)
-	want := "refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after 2m0s: 409: A public IP change is still in progress for this database. (reason: public_ip_operation_in_flight)"
-	if msg != want {
-		t.Errorf("error = %q\nwant  = %q", msg, want)
-	}
-	if strings.Contains(msg, "for this instance") {
-		t.Errorf("error should not refer to an instance: %q", msg)
-	}
-	if deletes.Load() != 1 || shows.Load() != 0 {
-		t.Errorf("deletes=%d shows=%d; want exactly 1 DELETE and 0 GET polls", deletes.Load(), shows.Load())
+			cs := connectProductionClientSession(t, mux)
+			res := callTool(t, cs, "user.managed_database.delete", map[string]any{"id": "db-1", "confirm": true})
+			if !res.IsError {
+				t.Fatalf("expected error result for 409 public_ip_operation_in_flight, got success: %s", resultText(t, res))
+			}
+			msg := resultText(t, res)
+			want := "refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after 2m0s: 409: " + tc.message + " (reason: public_ip_operation_in_flight)"
+			if msg != want {
+				t.Errorf("error = %q\nwant  = %q", msg, want)
+			}
+			if strings.Contains(msg, "for this instance") {
+				t.Errorf("error should not refer to an instance: %q", msg)
+			}
+			if deletes.Load() != 1 || shows.Load() != 0 {
+				t.Errorf("deletes=%d shows=%d; want exactly 1 DELETE and 0 GET polls", deletes.Load(), shows.Load())
+			}
+		})
 	}
 }
 
 func TestManagedDatabaseDelete_DatabaseDeleteRefused(t *testing.T) {
 	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
-	var deletes, shows atomic.Int32
-	mux := http.NewServeMux()
-	mux.HandleFunc("DELETE /database/{id}", func(w http.ResponseWriter, r *http.Request) {
-		deletes.Add(1)
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"success": false,
-			"reason":  "database_delete_refused",
-			"message": "The backing server refused the delete request.",
-		})
-	})
-	mux.HandleFunc("GET /database/{id}", func(w http.ResponseWriter, r *http.Request) {
-		shows.Add(1)
-		writeJSON(w, http.StatusOK, map[string]any{
-			"success":          true,
-			"managed_database": map[string]any{"id": r.PathValue("id"), "status": "active"},
-		})
-	})
+	for _, tc := range []struct {
+		name    string
+		message string
+	}{
+		{
+			name:    "database",
+			message: "The database could not be deleted and has been kept. An operation on it may still be running: try again in a few minutes, and contact support if it keeps failing.",
+		},
+		{
+			name:    "cache",
+			message: "The cache could not be deleted and has been kept. An operation on it may still be running: try again in a few minutes, and contact support if it keeps failing.",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var deletes, shows atomic.Int32
+			mux := http.NewServeMux()
+			mux.HandleFunc("DELETE /database/{id}", func(w http.ResponseWriter, r *http.Request) {
+				deletes.Add(1)
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"success": false,
+					"reason":  "database_delete_refused",
+					"message": tc.message,
+				})
+			})
+			mux.HandleFunc("GET /database/{id}", func(w http.ResponseWriter, r *http.Request) {
+				shows.Add(1)
+				writeJSON(w, http.StatusOK, map[string]any{
+					"success":          true,
+					"managed_database": map[string]any{"id": r.PathValue("id"), "status": "active"},
+				})
+			})
 
-	cs := connectProductionClientSession(t, mux)
-	res := callTool(t, cs, "user.managed_database.delete", map[string]any{"id": "db-1", "confirm": true})
-	if !res.IsError {
-		t.Fatalf("expected error result for 409 database_delete_refused, got success: %s", resultText(t, res))
-	}
-	msg := resultText(t, res)
-	want := "409: The backing server refused the delete request. (reason: database_delete_refused)"
-	if msg != want {
-		t.Errorf("error = %q\nwant  = %q", msg, want)
-	}
-	if deletes.Load() != 1 || shows.Load() != 0 {
-		t.Errorf("deletes=%d shows=%d; want exactly 1 DELETE and 0 GET polls", deletes.Load(), shows.Load())
+			cs := connectProductionClientSession(t, mux)
+			res := callTool(t, cs, "user.managed_database.delete", map[string]any{"id": "db-1", "confirm": true})
+			if !res.IsError {
+				t.Fatalf("expected error result for 409 database_delete_refused, got success: %s", resultText(t, res))
+			}
+			msg := resultText(t, res)
+			want := "409: " + tc.message + " (reason: database_delete_refused)"
+			if msg != want {
+				t.Errorf("error = %q\nwant  = %q", msg, want)
+			}
+			if deletes.Load() != 1 || shows.Load() != 0 {
+				t.Errorf("deletes=%d shows=%d; want exactly 1 DELETE and 0 GET polls", deletes.Load(), shows.Load())
+			}
+		})
 	}
 }
 
