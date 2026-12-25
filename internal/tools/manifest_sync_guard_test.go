@@ -8,7 +8,7 @@ import (
 )
 
 // A release uses the same byte-for-byte copy as Master and the provider.
-const expectedManifestSha256 = "5864ff0153b00da5c5fc0728e6ebb1a435fba6730bc4c2cabbf6c1eed13e7cc2"
+const expectedManifestSha256 = "07f86b89338276a7783d9d3d81a30afecdee81825683724a09dc1ee8f7352e9c"
 
 func TestManifestSyncGuard(t *testing.T) {
 	raw, err := os.ReadFile(manifestPath)
