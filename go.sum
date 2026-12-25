@@ -30,8 +30,8 @@ github.com/hashicorp/terraform-svchost v0.2.1 h1:ubvrTFw3Q7CsoEaX7V06PtCTKG3wu7G
 github.com/hashicorp/terraform-svchost v0.2.1/go.mod h1:zDMheBLvNzu7Q6o9TBvPqiZToJcSuCLXjAXxBslSky4=
 github.com/hashicorp/yamux v0.1.2 h1:XtB8kyFOyHXYVFnwT5C3+Bdo8gArse7j2AQ0DA0Uey8=
 github.com/hashicorp/yamux v0.1.2/go.mod h1:C+zze2n6e/7wshOZep2A70/aQU6QBRWJO/G6FT1wIns=
-github.com/hypervisor-io/terraform-provider-iaas v0.5.1-0.20261225122246-349ba5a7a212 h1:rIyXjSiosCn6R6a0fOaP16PkLvcLaB9Knix4AdqXNYI=
-github.com/hypervisor-io/terraform-provider-iaas v0.5.1-0.20261225122246-349ba5a7a212/go.mod h1:844Yc94q0eU3vwMAO5DzKPJp3wTDBAxlMDUTxGqQcl8=
+github.com/hypervisor-io/terraform-provider-iaas v0.5.1-0.20261225174344-b9c1cc429172 h1:ZQeByDYWSe/5gC5GbsOcTBqU5LZwhI+hEfa1Rmv0jeE=
+github.com/hypervisor-io/terraform-provider-iaas v0.5.1-0.20261225174344-b9c1cc429172/go.mod h1:844Yc94q0eU3vwMAO5DzKPJp3wTDBAxlMDUTxGqQcl8=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=
 github.com/mattn/go-colorable v0.1.14/go.mod h1:6LmQG8QLFO4G5z1gPvYEzlUgJ2wF+stgPZH1UqBm1s8=
 github.com/mattn/go-isatty v0.0.20 h1:xfD0iDuEKnDkl03q4limB+vH+GxLEtL/jb4xVJSWWEY=
