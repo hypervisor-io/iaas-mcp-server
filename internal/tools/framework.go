@@ -294,7 +294,7 @@ func MapError(err error) error {
 			if apiErr.RetryAfter > 0 {
 				wait = apiErr.RetryAfter.String()
 			}
-			return fmt.Errorf("refused (public_ip_operation_in_flight): a public address change for this instance is still being applied; nothing was changed, repeat the same call after %s: %w", wait, err)
+			return fmt.Errorf("refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after %s: %w", wait, err)
 		}
 		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
 			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
