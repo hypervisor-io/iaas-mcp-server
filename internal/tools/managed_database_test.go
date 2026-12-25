@@ -117,17 +117,32 @@ func TestManagedDatabase_DeleteConfirmConverges(t *testing.T) {
 
 func TestManagedDatabaseDelete_PublicIPInFlightRefusal(t *testing.T) {
 	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
+	const dbMsg = "The database cannot be deleted right now because a change to its public address is still being applied. Try again in a couple of minutes."
 	for _, tc := range []struct {
-		name    string
-		message string
+		name       string
+		message    string
+		retryAfter string
+		requestID  string
+		wantWait   string
 	}{
 		{
-			name:    "database",
-			message: "The database cannot be deleted right now because a change to its public address is still being applied. Try again in a couple of minutes.",
+			name:       "database",
+			message:    dbMsg,
+			retryAfter: "120",
+			requestID:  "req-db-ip-1",
+			wantWait:   "2m0s",
 		},
 		{
-			name:    "cache",
-			message: "The cache cannot be deleted right now because a change to its public address is still being applied. Try again in a couple of minutes.",
+			name:       "cache",
+			message:    "The cache cannot be deleted right now because a change to its public address is still being applied. Try again in a couple of minutes.",
+			retryAfter: "120",
+			wantWait:   "2m0s",
+		},
+		{
+			name:      "missing_retry_after",
+			message:   dbMsg,
+			requestID: "req-db-ip-2",
+			wantWait:  "a short while",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -135,7 +150,12 @@ func TestManagedDatabaseDelete_PublicIPInFlightRefusal(t *testing.T) {
 			mux := http.NewServeMux()
 			mux.HandleFunc("DELETE /database/{id}", func(w http.ResponseWriter, r *http.Request) {
 				deletes.Add(1)
-				w.Header().Set("Retry-After", "120")
+				if tc.retryAfter != "" {
+					w.Header().Set("Retry-After", tc.retryAfter)
+				}
+				if tc.requestID != "" {
+					w.Header().Set("X-Request-Id", tc.requestID)
+				}
 				writeJSON(w, http.StatusConflict, map[string]any{
 					"success": false,
 					"reason":  "public_ip_operation_in_flight",
@@ -156,7 +176,10 @@ func TestManagedDatabaseDelete_PublicIPInFlightRefusal(t *testing.T) {
 				t.Fatalf("expected error result for 409 public_ip_operation_in_flight, got success: %s", resultText(t, res))
 			}
 			msg := resultText(t, res)
-			want := "refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after 2m0s: 409: " + tc.message + " (reason: public_ip_operation_in_flight)"
+			want := "refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after " + tc.wantWait + ": 409: " + tc.message + " (reason: public_ip_operation_in_flight)"
+			if tc.requestID != "" {
+				want += " (request id: " + tc.requestID + ")"
+			}
 			if msg != want {
 				t.Errorf("error = %q\nwant  = %q", msg, want)
 			}
@@ -173,12 +196,14 @@ func TestManagedDatabaseDelete_PublicIPInFlightRefusal(t *testing.T) {
 func TestManagedDatabaseDelete_DatabaseDeleteRefused(t *testing.T) {
 	t.Setenv("IAAS_MCP_POLL_INTERVAL", "1ms")
 	for _, tc := range []struct {
-		name    string
-		message string
+		name      string
+		message   string
+		requestID string
 	}{
 		{
-			name:    "database",
-			message: "The database could not be deleted and has been kept. An operation on it may still be running: try again in a few minutes, and contact support if it keeps failing.",
+			name:      "database",
+			message:   "The database could not be deleted and has been kept. An operation on it may still be running: try again in a few minutes, and contact support if it keeps failing.",
+			requestID: "req-db-del-1",
 		},
 		{
 			name:    "cache",
@@ -190,6 +215,9 @@ func TestManagedDatabaseDelete_DatabaseDeleteRefused(t *testing.T) {
 			mux := http.NewServeMux()
 			mux.HandleFunc("DELETE /database/{id}", func(w http.ResponseWriter, r *http.Request) {
 				deletes.Add(1)
+				if tc.requestID != "" {
+					w.Header().Set("X-Request-Id", tc.requestID)
+				}
 				writeJSON(w, http.StatusConflict, map[string]any{
 					"success": false,
 					"reason":  "database_delete_refused",
@@ -211,6 +239,9 @@ func TestManagedDatabaseDelete_DatabaseDeleteRefused(t *testing.T) {
 			}
 			msg := resultText(t, res)
 			want := "409: " + tc.message + " (reason: database_delete_refused)"
+			if tc.requestID != "" {
+				want += " (request id: " + tc.requestID + ")"
+			}
 			if msg != want {
 				t.Errorf("error = %q\nwant  = %q", msg, want)
 			}
