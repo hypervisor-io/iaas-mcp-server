@@ -355,16 +355,20 @@ func MapError(err error) error {
 // database, cache or database plan call. Empty for any other reason.
 func databaseRefusalHint(reason string) string {
 	switch reason {
-	case client.ReasonTaskRunning, client.ReasonResizePending, client.ReasonRestartPending:
+	case client.ReasonTaskRunning, client.ReasonResizePending:
 		return "refused, retryable: an earlier change is not finished and nothing was changed; repeat the same call in a few minutes"
+	case client.ReasonRestartPending:
+		return "refused: a restart is already on its way and nothing was changed; for a restart call do not repeat, the restart that is already on its way does the work; for other calls repeat in a few minutes"
 	case client.ReasonDatabaseBusy:
 		return "refused: another operation is running on this database and nothing was started; repeat the call when it has finished"
 	case client.ReasonDatabaseSuspended:
 		return "refused: the database is suspended, so it cannot be restarted; repeating the call will not help"
 	case client.ReasonInsufficientHostMemory:
 		return "refused: there is not enough free memory for the new size and the database keeps running; choose a smaller plan or tell the user to contact support"
-	case client.ReasonRestartRefused, client.ReasonStartRefused:
-		return "refused: the server could not be restarted or started; try again in a few minutes"
+	case client.ReasonRestartRefused:
+		return "refused: the restart was not confirmed and the server may still switch off (if it does, it is started again automatically); check the database before repeating"
+	case client.ReasonStartRefused:
+		return "refused: the server was off and could not be started yet; the start is tried again automatically for a while, and if the server stays off last_error says so and restart starts it"
 	case client.ReasonPlanInUse:
 		return "refused: databases still use this plan, so it was not deleted"
 	case client.ReasonCacheNotSupportedOnLocation:

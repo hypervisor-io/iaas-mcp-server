@@ -1,12 +1,15 @@
 package tools_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/hypervisor-io/iaas-mcp-server/internal/tools"
 	"github.com/hypervisor-io/terraform-provider-iaas/client"
@@ -144,12 +147,15 @@ func TestMapError_ManagedDatabaseRefusals(t *testing.T) {
 	}{
 		{409, "task_running", "retryable"},
 		{409, "resize_pending", "retryable"},
-		{409, "restart_pending", "retryable"},
+		{409, "restart_pending", "for a restart call do not repeat"},
+		{409, "restart_pending", "for other calls repeat in a few minutes"},
 		{409, "database_busy", "another operation is running"},
 		{409, "database_suspended", "suspended"},
 		{409, "insufficient_host_memory", "smaller plan"},
-		{409, "restart_refused", "try again"},
-		{409, "start_refused", "try again"},
+		{409, "restart_refused", "may still switch off"},
+		{409, "restart_refused", "check the database before repeating"},
+		{409, "start_refused", "tried again automatically"},
+		{409, "start_refused", "last_error"},
 		{409, "plan_in_use", "was not deleted"},
 		{409, "node_upgrade_required", "contact support"},
 		{422, "cache_not_supported_on_location", "another location"},
@@ -162,5 +168,44 @@ func TestMapError_ManagedDatabaseRefusals(t *testing.T) {
 		if !strings.Contains(got.Error(), tc.want) || !strings.Contains(got.Error(), tc.reason) || !errors.Is(got, apiErr) {
 			t.Errorf("%s: %v", tc.reason, got)
 		}
+	}
+}
+
+func TestManagedDatabaseToolDescriptions_CreateAndRestart(t *testing.T) {
+	cs := connectSession(t, (&cacheAPI{}).handler())
+	listed, err := cs.ListTools(context.Background(), &mcp.ListToolsParams{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, tl := range listed.Tools {
+		switch tl.Name {
+		case "user.managed_database.create":
+			seen++
+			if strings.Contains(tl.Description, "cache_topology_not_supported") {
+				t.Errorf("create description still names cache_topology_not_supported: %q", tl.Description)
+			}
+			if !strings.Contains(tl.Description, "422 validation error on the field cache_topology") {
+				t.Errorf("create description lacks cache_topology validation note: %q", tl.Description)
+			}
+		case "user.managed_database.restart":
+			seen++
+			if strings.Contains(tl.Description, "nothing is stopped by a refusal") {
+				t.Errorf("restart description still lumps all refusals under nothing is stopped: %q", tl.Description)
+			}
+			for _, want := range []string{
+				"409 task_running, database_busy, resize_pending, database_suspended or insufficient_host_memory: nothing is stopped.",
+				"409 restart_pending: the database is already being restarted and this request sends nothing more.",
+				"409 restart_refused: the restart was not confirmed and the server may still switch off (if it does, it is started again automatically); check the database before repeating.",
+				"409 start_refused: the server was off and could not be started yet; the start is tried again automatically for a while, and if the server stays off last_error says so and restart starts it.",
+			} {
+				if !strings.Contains(tl.Description, want) {
+					t.Errorf("restart description lacks %q:\n%q", want, tl.Description)
+				}
+			}
+		}
+	}
+	if seen != 2 {
+		t.Fatalf("saw %d tools, want 2", seen)
 	}
 }

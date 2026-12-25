@@ -168,11 +168,15 @@ Managed cache: `user.managed_database.create` takes `engine` `valkey` or `redis`
   OpenSSH public key is `422` with `public_key` named.
 - **Failed tasks.** The task tools return `message` and `failure_reason` as the platform
   sends them. `failure_reason` is one of a closed list (`detach_not_confirmed`,
-  `disk_target_in_use`, `no_space`, `device_busy`, `permission_denied`, `operation_timeout`,
-  `instance_not_running`, `instance_not_found`, `resource_missing`, `node_unavailable`,
-  `download_failed`, `node_worker_stopped`, `node_task_failed`) or null.
-  `detach_not_confirmed` means the disk or volume is still attached. Volume attach and
-  detach errors, and instance deploy waits, include the failed task's message and reason.
+  `detach_needs_stop`, `disk_target_in_use`, `no_space`, `device_busy`, `permission_denied`,
+  `operation_timeout`, `instance_not_running`, `instance_not_found`, `resource_missing`,
+  `node_unavailable`, `download_failed`, `node_worker_stopped`, `disk_state_unclear`,
+  `server_unreachable`, `invalid_cloud_config`, `insufficient_free_memory`,
+  `node_task_failed`) or null. `detach_not_confirmed` means the disk or volume is still
+  attached; `detach_needs_stop` means the disk bus cannot be unplugged while the instance
+  runs (stop it first); `disk_state_unclear` means the host could not tell which disk the
+  instance holds (nothing was changed; retry or contact support). Volume attach and detach
+  errors, and instance deploy waits, include the failed task's message and reason.
 
 ### Curated admin allowlist
 
