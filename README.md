@@ -125,7 +125,7 @@ Database operation admission: `user.managed_database.backup` supports full (defa
 
 Managed cache: `user.managed_database.create` takes `engine` `valkey` or `redis` with optional `cache_topology` (`standalone`), `persistence_mode` (`rdb` by default, `rdb+aof`, `none`) and `tls_mode` (`optional` by default, `required`; a public subnet always requires TLS). Results carry `connection_port`, 6380 for a cache that requires TLS. Cache ACL users are managed in the panel.
 
-`user.managed_database.resize` waits for the outcome (`resize_pending`, also shown by get and list): the new plan is billed when the resize is done, and a failed resize is an error with the previous plan back. `restart_required: true` means the size applies after `user.managed_database.restart`, which stops and starts the server.
+`user.managed_database.resize` waits for the outcome (`resize_pending`, also shown by get and list): the new plan is billed when the resize is done, and a failed resize is an error with the previous plan back. An older panel that sends no `resize_pending` does not report the outcome; the result message then says to check the tasks. `restart_required: true` means the size applies after `user.managed_database.restart`, which stops and starts the server.
 
 - **Confirm gate on destructive ops.** Delete/deallocate tools refuse unless the call
   passes `"confirm": true`, so an agent cannot destroy on a slip.

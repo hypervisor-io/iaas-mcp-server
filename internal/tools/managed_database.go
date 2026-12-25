@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -264,6 +265,9 @@ func resetManagedDatabasePassword(ctx context.Context, cl *client.Client, in Man
 	return PasswordResult{Password: pw}, nil
 }
 
+// resizeOutcomeNotReported is added to the result on an older panel, which sends no resize_pending.
+const resizeOutcomeNotReported = "This panel does not report whether a resize finished. The database shows the requested plan, but a task that failed on the server is not detected here: check the \"Resizing managed database\" and \"Modify Disk\" tasks with user.task.list."
+
 func resizeManagedDatabase(ctx context.Context, cl *client.Client, in ResizeManagedDatabaseInput) (ResizeManagedDatabaseResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, defaultCreateTimeout)
 	defer cancel()
@@ -271,10 +275,14 @@ func resizeManagedDatabase(ctx context.Context, cl *client.Client, in ResizeMana
 	if err != nil {
 		return ResizeManagedDatabaseResult{}, err
 	}
+	message := out.Message
+	if _, known := client.ManagedDatabaseResizePending(out.Database); !known {
+		message = strings.TrimSpace(strings.TrimSpace(message) + " " + resizeOutcomeNotReported)
+	}
 	return ResizeManagedDatabaseResult{
 		ManagedDatabase: withConnectionPort(out.Database),
 		RestartRequired: out.RestartRequired,
-		Message:         out.Message,
+		Message:         message,
 	}, nil
 }
 
@@ -401,7 +409,7 @@ func registerManagedDatabaseTools(s *mcp.Server, deps Deps) {
 		ConfirmRefusal: "refusing user.managed_database.restart: this restarts the database server now, cutting active connections and causing a few minutes of downtime. Ask the user first. Send \"confirm\": true only when the user agreed to a restart now.",
 	}, restartManagedDatabase)
 	Register(s, deps, Spec{Name: "user.managed_database.reset_password", Description: "Reset the admin password; returns the new password once. Refused with 409 restore_not_activated until a restore-to-new database activates; no password is returned on refusal."}, resetManagedDatabasePassword)
-	Register(s, deps, Spec{Name: "user.managed_database.resize", Description: "Resize a managed database to a new plan and wait for the outcome (until resize_pending is false). The new plan is billed when the resize is done; a failed resize puts the previous plan and price back and is returned as an error. A change already in progress (task_running, resize_pending, restart_pending) is waited for. restart_required true means the new size applies after user.managed_database.restart. Refused with 409 restore_not_activated until a restore-to-new database activates; no plan change starts on refusal."}, resizeManagedDatabase)
+	Register(s, deps, Spec{Name: "user.managed_database.resize", Description: "Resize a managed database to a new plan and wait for the outcome (until resize_pending is false). The new plan is billed when the resize is done; a failed resize puts the previous plan and price back and is returned as an error. A panel that sends no resize_pending does not report the outcome: the tool then only waits until the plan stays unchanged, and the message says to check the tasks. A change already in progress (task_running, resize_pending, restart_pending) is waited for. restart_required true means the new size applies after user.managed_database.restart. Refused with 409 restore_not_activated until a restore-to-new database activates; no plan change starts on refusal."}, resizeManagedDatabase)
 	Register(s, deps, Spec{
 		Name:           "user.managed_database.upgrade",
 		Description:    "Start an asynchronous in-place engine version upgrade on a managed database. DESTRUCTIVE: requires \"confirm\": true. Ask the user first: the database is OFFLINE while the upgrade runs, and there is NO downgrade back to the previous version. This tool ONLY starts the upgrade (sent once; do not retry blindly on a lost reply or 5xx) and returns the panel's message and task_id. Optional parameter_group_id attaches a group for the target version (needed if the current group is pinned to another version); apply it afterwards via user.managed_database.apply_parameter_group with user consent. A backup runs first, then status moves to \"upgrading\", and engine_version changes only after completion. Poll user.managed_database.get to check engine_version, status, and last_error. Refused with 409 upgrade_in_progress while an upgrade is open, or 409 node_upgrade_required when the host needs an update.",
