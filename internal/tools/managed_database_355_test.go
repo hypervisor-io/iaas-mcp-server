@@ -225,6 +225,19 @@ func TestManagedDatabase355_RetryConfirmDataLossPassthrough(t *testing.T) {
 	}
 }
 
+// The panel answers upgrade_in_progress for an upgrade that is running and for
+// one that could not be settled, where waiting never ends.
+func TestMapError_stuckUpgradeSaysContactSupport(t *testing.T) {
+	apiErr := &client.APIError{Status: 409, Reason: "upgrade_in_progress",
+		Message: "An upgrade of this database did not finish. Contact support before changing it."}
+	got := tools.MapError(apiErr)
+	for _, want := range []string{"wait until it finishes", "did not finish", "status is error", "stop and tell the user to contact support"} {
+		if hint := strings.TrimSuffix(got.Error(), apiErr.Error()); !strings.Contains(hint, want) {
+			t.Errorf("hint = %q, want substring %q", hint, want)
+		}
+	}
+}
+
 func TestMapError_355Refusals(t *testing.T) {
 	for _, tc := range []struct {
 		reason, want string

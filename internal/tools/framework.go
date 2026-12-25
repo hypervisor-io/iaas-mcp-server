@@ -380,7 +380,7 @@ func databaseRefusalHint(reason string) string {
 	case client.ReasonRestartConfirmationRequired:
 		return "refused: this change restarts the database server and cuts active connections; nothing was changed. Prefer restart=\"later\" where supported (applies live settings with no restart). Ask the user first. Send restart=\"now\" (with confirm=true) or confirm_restart=true only when the user explicitly agreed to a restart now"
 	case client.ReasonUpgradeInProgress:
-		return "refused: an engine version upgrade is already open on this database; wait until it finishes before changing the database"
+		return "refused: an engine version upgrade is already open on this database and nothing was changed; while the database status is upgrading, wait until it finishes; if the message says the upgrade did not finish, or the status is error, stop and tell the user to contact support"
 	case client.ReasonPolicyInUse:
 		return "refused: attached databases still use point-in-time recovery on this policy; detach them first"
 	case client.ReasonParameterGroupInUse:
