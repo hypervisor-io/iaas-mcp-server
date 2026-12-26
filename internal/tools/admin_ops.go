@@ -22,7 +22,7 @@ func init() {
 // failureNote is appended to the descriptions of the task read tools. The tools
 // return the task rows as the panel sends them, so message and failure_reason
 // need no output-schema change; the text tells the model how to read them.
-const failureNote = " A failed task carries a short plain message and a typed failure_reason (null when none): detach_not_confirmed (the disk or volume is STILL attached; shut the instance down and detach again), disk_target_in_use, no_space, device_busy, permission_denied, operation_timeout, instance_not_running, instance_not_found, resource_missing, node_unavailable, download_failed, node_worker_stopped, node_task_failed. Both are passed through unchanged."
+const failureNote = " A failed task carries a short plain message and a typed failure_reason (null when none): detach_not_confirmed (the disk or volume is STILL attached; shut the instance down and detach again), detach_needs_stop (the disk is on a bus that cannot be unplugged while the instance runs; nothing was changed, stop the instance and detach again), disk_target_in_use (the target is already used on the instance; nothing was attached, pick another target), no_space, device_busy, permission_denied, operation_timeout, instance_not_running, instance_not_found, resource_missing, node_unavailable, download_failed, node_worker_stopped, disk_state_unclear (the host could not tell which disk the instance holds; nothing was changed, retry or contact support), server_unreachable, invalid_cloud_config, insufficient_free_memory, node_task_failed. Both are passed through unchanged."
 
 // EmailLogInput is the input of admin.system.email_log.
 type EmailLogInput struct {

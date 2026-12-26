@@ -121,7 +121,11 @@ sample (not exhaustive):
 
 Cross-cutting behavior every tool inherits:
 
-Database operation admission: `user.managed_database.backup` supports full (default) and incremental, with shared atomic admission. It returns a tool error for HTTP 409 `backup_in_progress`, `database_busy`, `restore_not_activated`, `recovery_in_progress` or `pitr_reopen_in_progress`, and for the existing incremental prerequisite refusals. It sends each backup request once; transport/5xx/invalid dispatch acknowledgements can keep a pending backup/task reservation. Inspect backups and tasks before retrying. User backup dispatch failures can answer HTTP 200 with `success: false` and a message; this is also a tool error. Acceptance is not completion. Restart, reset_password, resize and apply_parameter_group likewise return errors for `409 restore_not_activated` until a restore-to-new database successfully activates, including a failed restore.
+Database operation admission: `user.managed_database.backup` supports full (default) and incremental, with shared atomic admission. It returns a tool error for HTTP 409 `backup_in_progress`, `database_busy`, `restore_not_activated`, `recovery_in_progress` or `pitr_reopen_in_progress`, and for unmet incremental prerequisites (`incremental_requires_policy`, `incremental_not_supported_on_replica`, `incremental_requires_pitr`, `incremental_requires_full_backup`). A MySQL or MariaDB incremental whose latest full backup cannot be built on is taken as a full backup and the message says so. It sends each backup request once; transport/5xx/invalid dispatch acknowledgements can keep a pending backup/task reservation. Inspect backups and tasks before retrying. User backup dispatch failures can answer HTTP 200 with `success: false` and a message; this is also a tool error. Acceptance is not completion. Restart, reset_password, resize and apply_parameter_group likewise return errors for `409 restore_not_activated` until a restore-to-new database successfully activates, including a failed restore.
+
+Managed cache: `user.managed_database.create` takes `engine` `valkey` or `redis` with optional `cache_topology` (`standalone`), `persistence_mode` (`rdb` by default, `rdb+aof`, `none`) and `tls_mode` (`optional` by default, `required`; a public subnet always requires TLS). Results carry `connection_port`, 6380 for a cache that requires TLS. Cache ACL users are managed in the panel.
+
+`user.managed_database.resize` waits for the outcome (`resize_pending`, also shown by get and list): the new plan is billed when the resize is done, and a failed resize is an error with the previous plan back. An older panel that sends no `resize_pending` does not report the outcome; the result message then says to check the tasks. `restart_required: true` means the size applies after `user.managed_database.restart`, which stops and starts the server.
 
 - **Confirm gate on destructive ops.** Delete/deallocate tools refuse unless the call
   passes `"confirm": true`, so an agent cannot destroy on a slip.
@@ -164,11 +168,15 @@ Database operation admission: `user.managed_database.backup` supports full (defa
   OpenSSH public key is `422` with `public_key` named.
 - **Failed tasks.** The task tools return `message` and `failure_reason` as the platform
   sends them. `failure_reason` is one of a closed list (`detach_not_confirmed`,
-  `disk_target_in_use`, `no_space`, `device_busy`, `permission_denied`, `operation_timeout`,
-  `instance_not_running`, `instance_not_found`, `resource_missing`, `node_unavailable`,
-  `download_failed`, `node_worker_stopped`, `node_task_failed`) or null.
-  `detach_not_confirmed` means the disk or volume is still attached. Volume attach and
-  detach errors, and instance deploy waits, include the failed task's message and reason.
+  `detach_needs_stop`, `disk_target_in_use`, `no_space`, `device_busy`, `permission_denied`,
+  `operation_timeout`, `instance_not_running`, `instance_not_found`, `resource_missing`,
+  `node_unavailable`, `download_failed`, `node_worker_stopped`, `disk_state_unclear`,
+  `server_unreachable`, `invalid_cloud_config`, `insufficient_free_memory`,
+  `node_task_failed`) or null. `detach_not_confirmed` means the disk or volume is still
+  attached; `detach_needs_stop` means the disk bus cannot be unplugged while the instance
+  runs (stop it first); `disk_state_unclear` means the host could not tell which disk the
+  instance holds (nothing was changed; retry or contact support). Volume attach and detach
+  errors, and instance deploy waits, include the failed task's message and reason.
 
 ### Curated admin allowlist
 
