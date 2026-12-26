@@ -30,7 +30,9 @@ type GetS3BucketInput struct {
 	ID string `json:"id" jsonschema:"UUID of the bucket"`
 }
 
-type ListS3BucketsInput struct{}
+type ListS3BucketsInput struct {
+	ListLimit
+}
 
 type S3BucketACLInput struct {
 	ID     string `json:"id" jsonschema:"UUID of the bucket"`
@@ -49,6 +51,7 @@ type S3BucketKeyInput struct {
 }
 
 type ListS3BucketKeysInput struct {
+	ListLimit
 	BucketID string `json:"bucket_id" jsonschema:"UUID of the bucket"`
 }
 
@@ -60,11 +63,13 @@ type S3BucketResult struct {
 }
 
 type S3BucketListResult struct {
+	ListMeta
 	Buckets []map[string]any `json:"buckets"`
 	Count   int              `json:"count"`
 }
 
 type S3BucketKeyListResult struct {
+	ListMeta
 	Keys  []map[string]any `json:"keys"`
 	Count int              `json:"count"`
 }
@@ -79,7 +84,9 @@ type GetS3AccessKeyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the access key"`
 }
 
-type ListS3AccessKeysInput struct{}
+type ListS3AccessKeysInput struct {
+	ListLimit
+}
 
 type UpdateS3AccessKeyInput struct {
 	ID     string  `json:"id" jsonschema:"UUID of the access key"`
@@ -99,6 +106,7 @@ type S3AccessKeyResult struct {
 }
 
 type S3AccessKeyListResult struct {
+	ListMeta
 	AccessKeys []map[string]any `json:"access_keys"`
 	Count      int              `json:"count"`
 }
@@ -250,12 +258,12 @@ func deleteS3AccessKey(ctx context.Context, cl *client.Client, in DeleteS3Access
 func registerS3Tools(s *mcp.Server, deps Deps) {
 	// Buckets.
 	Register(s, deps, Spec{Name: "user.s3_bucket.create", Description: "Create an S3 bucket (read back by name; create returns no id). The name must be unique across the whole platform (every account and S3 server, deleted buckets included) and follow the AWS S3 naming rules: 3-63 characters; lowercase letters, digits, dots and hyphens only; begin and end with a letter or digit; no two adjacent dots; not formatted as an IP address; no xn--, sthree- or amzn-s3-demo- prefix; no -s3alias, --ol-s3, .mrap, --x-s3 or --table-s3 suffix. A taken or invalid name is refused with 422 (errors.name) and nothing is created."}, createS3Bucket)
-	Register(s, deps, Spec{Name: "user.s3_bucket.list", Description: "List all S3 buckets owned by the caller."}, listS3Buckets)
-	Register(s, deps, Spec{Name: "user.s3_bucket.get", Description: "Get an S3 bucket by UUID, including its access credentials and endpoint."}, getS3Bucket)
+	Register(s, deps, Spec{Name: "user.s3_bucket.list", Description: "List all S3 buckets owned by the caller. s3_server.endpoint is the address S3 tools use. s3_server.bandwidth_metered false means bandwidth is unmetered: the bandwidth fields are not measured or enforced (absent on older panels)."}, listS3Buckets)
+	Register(s, deps, Spec{Name: "user.s3_bucket.get", Description: "Get an S3 bucket by UUID, including its access credentials and endpoint (the address S3 tools use). s3_server.bandwidth_metered false means bandwidth is unmetered: the bandwidth fields are not measured or enforced (absent on older panels)."}, getS3Bucket)
 	Register(s, deps, Spec{Name: "user.s3_bucket.set_acl", Description: "Set a bucket's ACL (public, private, upload, or download)."}, setS3BucketACL)
 	Register(s, deps, Spec{
 		Name:        "user.s3_bucket.delete",
-		Description: "Delete an S3 bucket. DESTRUCTIVE: requires \"confirm\": true. The delete is queued (HTTP 202, status deleting) and finishes asynchronously; check the bucket (delete_state deleting or failed, delete_error) and call delete again to retry a failed one. A delete already running answers 409 delete_in_progress.",
+		Description: "Delete an S3 bucket. DESTRUCTIVE: requires \"confirm\": true. The delete is queued (HTTP 202, status deleting) and finishes asynchronously; check the bucket (delete_state deleting or failed, delete_error) and call delete again to retry a failed one. A delete already running answers 409 delete_in_progress. A bucket that holds backups of deleted databases is refused with 409 needed_by_backups.",
 		Destructive: true,
 	}, deleteS3Bucket)
 	Register(s, deps, Spec{Name: "user.s3_bucket.list_keys", Description: "List access keys attached to a bucket."}, listS3BucketKeys)
@@ -270,7 +278,7 @@ func registerS3Tools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.s3_access_key.update", Description: "Update an S3 access key's name or active state."}, updateS3AccessKey)
 	Register(s, deps, Spec{
 		Name:        "user.s3_access_key.delete",
-		Description: "Delete an S3 access key and remove its credentials from the storage servers. DESTRUCTIVE: requires \"confirm\": true. If a storage server cannot be reached or refuses, the key is kept and the call fails with a 502 (storage_unreachable or remote_delete_failed); repeat it.",
+		Description: "Delete an S3 access key and remove its credentials from the storage servers. DESTRUCTIVE: requires \"confirm\": true. If a storage server cannot be reached or refuses, the key is kept and the call fails with a 502 (storage_unreachable or remote_delete_failed); repeat it. A key that backups of deleted databases are reached with is refused with 409 needed_by_backups.",
 		Destructive: true,
 	}, deleteS3AccessKey)
 }

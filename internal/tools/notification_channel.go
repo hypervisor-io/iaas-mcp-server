@@ -31,7 +31,9 @@ type GetNotificationChannelInput struct {
 	ID string `json:"id" jsonschema:"UUID of the notification channel"`
 }
 
-type ListNotificationChannelsInput struct{}
+type ListNotificationChannelsInput struct {
+	ListLimit
+}
 
 type UpdateNotificationChannelInput struct {
 	ID      string         `json:"id" jsonschema:"UUID of the notification channel"`
@@ -50,6 +52,7 @@ type NotificationChannelResult struct {
 }
 
 type NotificationChannelListResult struct {
+	ListMeta
 	Channels []map[string]any `json:"channels"`
 	Count    int              `json:"count"`
 }

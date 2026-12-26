@@ -82,6 +82,11 @@ func adminMock() http.Handler {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		writeJSON(w, http.StatusOK, map[string]any{"success": true, "action": body["action"]})
 	})
+	mux.HandleFunc("POST /v1/instance/{id}/resources", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": map[string]any{"ram": body["ram"], "sent": len(body), "pending_restart": true}})
+	})
 	return mux
 }
 
@@ -179,5 +184,24 @@ func TestAdmin_RdnsProcessConfirmAndValidation(t *testing.T) {
 	unmarshalResult(t, res, &item)
 	if item.Item["action"] != "approve" {
 		t.Errorf("process approve result = %v", item.Item)
+	}
+}
+
+func TestAdmin_ChangeInstanceResources(t *testing.T) {
+	cs := connectSession(t, adminMock())
+
+	res := callTool(t, cs, "admin.instance.change_resources", map[string]any{"id": "inst-1", "ram": 4096})
+	if !res.IsError || !strings.Contains(resultText(t, res), "confirm") {
+		t.Fatalf("without confirm should refuse; got %q", resultText(t, res))
+	}
+	res = callTool(t, cs, "admin.instance.change_resources", map[string]any{"id": "inst-1", "confirm": true})
+	if !res.IsError || !strings.Contains(resultText(t, res), "at least one") {
+		t.Errorf("no field: want a validation error, got %q", resultText(t, res))
+	}
+	res = callTool(t, cs, "admin.instance.change_resources", map[string]any{"id": "inst-1", "ram": 4096, "confirm": true})
+	var item tools.AdminItemResult
+	unmarshalResult(t, res, &item)
+	if item.Item["ram"] != float64(4096) || item.Item["sent"] != float64(1) || item.Item["pending_restart"] != true {
+		t.Errorf("result = %v", item.Item)
 	}
 }

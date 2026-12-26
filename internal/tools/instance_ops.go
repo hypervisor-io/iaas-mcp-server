@@ -148,7 +148,7 @@ func deployAndWait(ctx context.Context, cl *client.Client, id string, body map[s
 	return InstanceResult{Instance: obj}, nil
 }
 
-func listInstanceBackups(ctx context.Context, cl *client.Client, in InstanceIDInput) (ItemsResult, error) {
+func listInstanceBackups(ctx context.Context, cl *client.Client, in InstanceIDListInput) (ItemsResult, error) {
 	return itemsResult(cl.ListInstanceBackups(ctx, in.ID))
 }
 
@@ -214,7 +214,7 @@ func destroyInstanceBackups(ctx context.Context, cl *client.Client, in BulkDestr
 	return okResult("backups destroy queued"), nil
 }
 
-func listInstanceDisks(ctx context.Context, cl *client.Client, in InstanceIDInput) (ItemsResult, error) {
+func listInstanceDisks(ctx context.Context, cl *client.Client, in InstanceIDListInput) (ItemsResult, error) {
 	return itemsResult(cl.ListInstanceDisks(ctx, in.ID))
 }
 
@@ -222,7 +222,7 @@ func instanceDiskAction(ctx context.Context, cl *client.Client, in InstanceDiskA
 	return objectResult(cl.InstanceDiskAction(ctx, in.ID, in.StorageID, in.Action, nil))
 }
 
-func listInstanceIPs(ctx context.Context, cl *client.Client, in InstanceIDInput) (ItemsResult, error) {
+func listInstanceIPs(ctx context.Context, cl *client.Client, in InstanceIDListInput) (ItemsResult, error) {
 	return itemsResult(cl.ListInstanceIPs(ctx, in.ID))
 }
 

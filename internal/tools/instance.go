@@ -50,7 +50,9 @@ type GetInstanceInput struct {
 }
 
 // ListInstancesInput takes no arguments (tenant scope is implicit in the token).
-type ListInstancesInput struct{}
+type ListInstancesInput struct {
+	ListLimit
+}
 
 // DeleteInstanceInput is confirm-gated: Confirmation is embedded so the
 // framework refuses the delete unless confirm:true is supplied.
@@ -66,6 +68,7 @@ type InstanceResult struct {
 
 // InstanceListResult wraps the instance list plus its count.
 type InstanceListResult struct {
+	ListMeta
 	Instances []map[string]any `json:"instances"`
 	Count     int              `json:"count"`
 }
@@ -74,6 +77,9 @@ type InstanceListResult struct {
 type DeleteResult struct {
 	ID      string `json:"id"`
 	Deleted bool   `json:"deleted"`
+	// Backups is the delete_backups outcome of a managed database delete
+	// ({deleted, remaining, reason?}); absent for every other delete.
+	Backups map[string]any `json:"backups,omitempty"`
 }
 
 // ── handlers ────────────────────────────────────────────────────────────────

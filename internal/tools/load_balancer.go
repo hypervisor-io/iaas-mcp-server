@@ -40,7 +40,9 @@ type GetLoadBalancerInput struct {
 	ID string `json:"id" jsonschema:"UUID of the load balancer"`
 }
 
-type ListLoadBalancersInput struct{}
+type ListLoadBalancersInput struct {
+	ListLimit
+}
 
 type DeleteLoadBalancerInput struct {
 	ID string `json:"id" jsonschema:"UUID of the load balancer to delete"`
@@ -52,6 +54,7 @@ type LoadBalancerResult struct {
 }
 
 type LoadBalancerListResult struct {
+	ListMeta
 	LoadBalancers []map[string]any `json:"load_balancers"`
 	Count         int              `json:"count"`
 }

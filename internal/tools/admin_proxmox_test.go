@@ -1,15 +1,25 @@
 package tools_test
 
 import (
+	_ "embed"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hypervisor-io/iaas-mcp-server/internal/tools"
 )
+
+// These responses are captured from the admin route in ProxmoxMigrateApiTest.
+//
+//go:embed testdata/migrations/pending.json
+var pendingMigration []byte
+
+//go:embed testdata/migrations/accepted.json
+var acceptedMigration []byte
 
 // adminProxmoxMockState records what actually reached the backend, so the
 // confirm-gate case on admin.instance.migrate can assert zero HTTP calls when
@@ -77,7 +87,7 @@ func adminProxmoxMock(st *adminProxmoxMockState) http.Handler {
 		st.mu.Lock()
 		st.lastQuery = r.URL.Query()
 		st.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"allowed": true, "local_disks": []any{}})
+		writeJSON(w, http.StatusOK, map[string]any{"allowed_nodes": []string{"pve-02"}, "local_disks": []any{}, "dependent_ha_resources": []string{"vm:101"}})
 	})
 	mux.HandleFunc("POST /v1/instance/{id}/proxmox-migrate", func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -86,7 +96,8 @@ func adminProxmoxMock(st *adminProxmoxMockState) http.Handler {
 		st.migrateCalls++
 		st.lastBody = body
 		st.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "message": "migration started"})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(pendingMigration)
 	})
 
 	return mux
@@ -193,8 +204,8 @@ func TestAdminProxmox_MigratePrecheck(t *testing.T) {
 	res := callTool(t, cs, "admin.instance.migrate_precheck", map[string]any{"instance_id": "inst-1", "target_node": "pve-02"})
 	var item tools.AdminItemResult
 	unmarshalResult(t, res, &item)
-	if item.Item["allowed"] != true {
-		t.Fatalf("migrate_precheck result = %+v, want allowed true", item.Item)
+	if item.Item["allowed_nodes"] == nil || item.Item["dependent_ha_resources"] == nil {
+		t.Fatalf("migrate_precheck result = %+v, want target and HA details", item.Item)
 	}
 	st.mu.Lock()
 	gotTarget := st.lastQuery.Get("target_node")
@@ -226,11 +237,16 @@ func TestAdminProxmox_MigrateConfirmGate(t *testing.T) {
 	res = callTool(t, cs, "admin.instance.migrate", map[string]any{
 		"instance_id": "inst-1", "target_node": "pve-02",
 		"online": true, "bwlimit": float64(1024), "targetstorage": "local-lvm",
-		"migration_network": "10.10.0.0/24", "with_local_disks": true, "with_conntrack_state": true,
+		"with_local_disks": true, "with_conntrack_state": true,
 		"confirm": true,
 	})
 	var ok tools.OKResult
 	unmarshalResult(t, res, &ok)
+	var reply map[string]any
+	unmarshalResult(t, res, &reply)
+	if reply["task_id"] != "task-1" || reply["pending_reconciliation"] != true || reply["target_node"] != "pve-02" || ok.Message != "Waiting for placement confirmation" {
+		t.Fatalf("migration reply lost verification status: %v", reply)
+	}
 	if !ok.OK {
 		t.Fatalf("migrate with confirm = %+v, want ok", ok)
 	}
@@ -242,8 +258,44 @@ func TestAdminProxmox_MigrateConfirmGate(t *testing.T) {
 		t.Fatalf("migrate with confirm hit the backend %d times, want 1", calls)
 	}
 	if gotBody["target_node"] != "pve-02" || gotBody["online"] != true || gotBody["bwlimit"] != float64(1024) ||
-		gotBody["targetstorage"] != "local-lvm" || gotBody["migration_network"] != "10.10.0.0/24" ||
+		gotBody["targetstorage"] != "local-lvm" || gotBody["migration_network"] != nil ||
 		gotBody["with_local_disks"] != true || gotBody["with_conntrack_state"] != true {
 		t.Errorf("migrate body = %v, want all options posted through", gotBody)
+	}
+}
+
+func TestAdminProxmox_MigrateUncertainResponse(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		status int
+		body   map[string]any
+	}{
+		{"gateway", http.StatusBadGateway, map[string]any{"message": "connection lost"}},
+		{"redirect", http.StatusTemporaryRedirect, nil},
+		{"missing task", http.StatusOK, map[string]any{"success": true}},
+		{"wrong target", http.StatusOK, map[string]any{"success": true, "data": map[string]any{"task_id": "task-1", "target_node": "other"}}},
+		{"malformed pending", http.StatusOK, map[string]any{"success": true, "data": map[string]any{"task_id": "task-1", "target_node": "pve-02", "pending_reconciliation": "false"}}},
+		{"malformed envelope", http.StatusOK, map[string]any{"success": true, "data": "bad", "task_id": "task-1", "target_node": "pve-02"}},
+		{"refused", http.StatusOK, map[string]any{"success": false, "message": "blocked"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var calls atomic.Int32
+			cs := connectSession(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) > 1 {
+					writeJSON(w, http.StatusOK, map[string]any{"success": true, "task_id": "task-1", "target_node": "pve-02"})
+					return
+				}
+				if tt.status == http.StatusTemporaryRedirect {
+					w.Header().Set("Location", "/unexpected")
+				}
+				writeJSON(w, tt.status, tt.body)
+			}))
+			res := callTool(t, cs, "admin.instance.migrate", map[string]any{
+				"instance_id": "inst-1", "target_node": "pve-02", "confirm": true,
+			})
+			if !res.IsError || calls.Load() != 1 {
+				t.Fatalf("ambiguous or refused move got %d calls, response %s", calls.Load(), resultText(t, res))
+			}
+		})
 	}
 }

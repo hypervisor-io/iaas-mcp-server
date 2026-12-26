@@ -15,7 +15,9 @@ func init() {
 	toolRegistrars = append(toolRegistrars, registerParityVPNTools)
 }
 
-type ListVpnGatewaysInput struct{}
+type ListVpnGatewaysInput struct {
+	ListLimit
+}
 
 type VpnGatewayRetryInput struct {
 	ID string `json:"id" jsonschema:"UUID of the VPN gateway to retry"`
@@ -50,6 +52,6 @@ func retryVpnGateway(ctx context.Context, cl *client.Client, in VpnGatewayRetryI
 }
 
 func registerParityVPNTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.vpn_gateway.list", Description: "List all VPN gateways owned by the caller."}, listVpnGateways)
+	Register(s, deps, Spec{Name: "user.vpn_gateway.list", Description: "List VPN gateways owned by the caller, including public_ip (null until assigned)."}, listVpnGateways)
 	Register(s, deps, Spec{Name: "user.vpn_gateway.retry", Description: "Retry a failed VPN gateway deployment and wait until active."}, retryVpnGateway)
 }

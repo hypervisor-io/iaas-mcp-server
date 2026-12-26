@@ -39,6 +39,7 @@ type CreateMicrovmSnapshotInput struct {
 }
 
 type ListMicrovmSnapshotsInput struct {
+	ListLimit
 	SandboxID string `json:"sandbox_id,omitempty" jsonschema:"only snapshots taken from this sandbox"`
 	Status    string `json:"status,omitempty" jsonschema:"creating, ready, failed, deleting or unavailable"`
 }
@@ -67,6 +68,7 @@ type MicrovmSnapshotResult struct {
 }
 
 type MicrovmSnapshotListResult struct {
+	ListMeta
 	Snapshots []map[string]any `json:"snapshots"`
 	Count     int              `json:"count"`
 }

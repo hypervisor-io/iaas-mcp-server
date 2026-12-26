@@ -6,6 +6,7 @@ package tools
 type ItemsResult struct {
 	Items []map[string]any `json:"items"`
 	Count int              `json:"count"`
+	ListMeta
 }
 
 func itemsResult(items []map[string]any, err error) (ItemsResult, error) {

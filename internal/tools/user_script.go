@@ -28,7 +28,9 @@ type GetUserScriptInput struct {
 	ID string `json:"id" jsonschema:"UUID of the user script"`
 }
 
-type ListUserScriptsInput struct{}
+type ListUserScriptsInput struct {
+	ListLimit
+}
 
 type UpdateUserScriptInput struct {
 	ID          string  `json:"id" jsonschema:"UUID of the user script"`
@@ -48,6 +50,7 @@ type UserScriptResult struct {
 }
 
 type UserScriptListResult struct {
+	ListMeta
 	Scripts []map[string]any `json:"scripts"`
 	Count   int              `json:"count"`
 }

@@ -31,7 +31,11 @@ import (
 // (ANSI sequences and control characters removed) and the result carries untrusted_output:true.
 
 const (
-	terminalPathPrefix  = "/.virtconsole/terminal/v1"
+	terminalPathPrefix = "/.virtconsole/terminal/v1"
+	// terminalPathNeutral is the same gateway without the platform name (TERMINAL-PATH-351). The platform returns
+	// it only to a caller that asks for it; this server does not yet, but accepts it so a later change or a
+	// platform default cannot break the read. The node path called is the one the platform returned.
+	terminalPathNeutral = "/_terminal/v1"
 	terminalReadDefault = 16384
 	terminalReadMax     = 65536
 	terminalTokenTTL    = 900
@@ -102,7 +106,7 @@ func (d Deps) terminalSessionFor(ctx context.Context, cl *client.Client, sandbox
 			return s, key, nil
 		}
 	}
-	out, err := cl.MintMicrovmTerminal(ctx, sandboxID, client.MicrovmTerminalRequest{Mode: "viewer", Session: session, TTLSeconds: terminalTokenTTL})
+	out, err := cl.MintMicrovmTerminal(ctx, sandboxID, client.MicrovmTerminalRequest{Mode: "viewer", Session: session, TTLSeconds: terminalTokenTTL, NeutralPath: true})
 	if err != nil {
 		return runSession{}, key, err
 	}
@@ -142,11 +146,12 @@ func (d Deps) terminalBase(raw any) (string, error) {
 	default:
 		return "", errors.New("the platform returned a terminal address this server will not call (not wss)")
 	}
-	if strings.TrimRight(u.Path, "/") != terminalPathPrefix {
+	path := strings.TrimRight(u.Path, "/")
+	if path != terminalPathPrefix && path != terminalPathNeutral {
 		return "", errors.New("the platform returned a terminal address this server will not call (unexpected path)")
 	}
 
-	return scheme + "://" + u.Host + terminalPathPrefix, nil
+	return scheme + "://" + u.Host + path, nil
 }
 
 // callTerminalNode performs the read; a 401 means the node did not run it, so it retries once with a fresh token.

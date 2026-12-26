@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"reflect"
 	"sync"
 	"sync/atomic"
 
@@ -42,12 +43,8 @@ import (
 type Deps struct {
 	TokenSource iaasauth.TokenSource
 
-	// RawAPI is the narrow escape hatch a handful of microVM settings tools
-	// use to call a platform endpoint the shared terraform-provider-iaas
-	// client does not implement yet - see
-	// internal/iaasauth.RawAPISource's docblock and
-	// internal/tools/microvm_settings.go. Every other tool ignores this
-	// field entirely.
+	// RawAPI shares TokenSource credentials and transport settings for
+	// operations the pinned SDK cannot perform, including single-shot migration.
 	RawAPI iaasauth.RawAPISource
 
 	// NodeHTTPClient is the HTTP client the sandbox run API tools use to call a sandbox's NODE after minting a token
@@ -70,6 +67,9 @@ type Spec struct {
 	// Destructive marks delete/destroy tools. When true, the framework refuses
 	// the call unless the input carries confirm:true (see confirmer / Confirm).
 	Destructive bool
+	// ConfirmRefusal overrides the default refusal error when Destructive is
+	// true and confirm is not set, so callers learn the exact impact.
+	ConfirmRefusal string
 	// Admin marks tools that call the admin API (prefix /v1). It does NOT change
 	// auth (the same Bearer pass-through seam is used; the admin API authorizes
 	// server-side), it only enriches a 401/403 into an admin-scope hint so the
@@ -148,6 +148,9 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 		// Confirm; refuse the call until confirm:true is supplied so an agent
 		// cannot delete/destroy on a slip.
 		if spec.Destructive && !confirmed(in) {
+			if spec.ConfirmRefusal != "" {
+				return nil, zero, errors.New(spec.ConfirmRefusal)
+			}
 			return nil, zero, fmt.Errorf(
 				"refusing destructive operation %q: pass \"confirm\": true to authorize it",
 				spec.Name,
@@ -164,6 +167,17 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 			ctx = withIdempotencyKey(ctx, key)
 		}
 
+		// Every list call pages through all pages up to the item cap (the
+		// input's limit, else the default); see ListLimit.
+		// A list-like tool (its result can say truncated) pages through every page, 100 rows at a time, up to the
+		// item cap. The client is asked for one row more than the cap so an exact fit is not reported as truncated.
+		listCap := 0
+		if isListResult(reflect.TypeOf(zero)) {
+			listCap = listCapOf(in, spec.Name)
+			ctx = client.WithListLimit(ctx, listCap+1)
+			ctx = client.WithListPageSize(ctx, 100)
+		}
+
 		cl, err := deps.TokenSource(ctx)
 		if err != nil {
 			// No/invalid token reached the tool. In production the auth
@@ -175,6 +189,9 @@ func wrap[In, Out any](deps Deps, spec Spec, fn Handler[In, Out]) mcp.ToolHandle
 		out, err := fn(ctx, cl, in)
 		if err != nil {
 			return nil, zero, mapToolError(spec, err)
+		}
+		if listCap > 0 {
+			applyListCap(&out, listCap)
 		}
 		return nil, out, nil
 	}
@@ -204,6 +221,24 @@ func mapToolError(spec Spec, err error) error {
 // gateway chargeback (HTTP 403, or 422 on a billed create).
 const reasonAccountLocked = "account_locked"
 
+// Typed refusals of a point-in-time restore (422, a time that cannot be restored)
+// and of an S3 access key or bucket delete (409, backups of deleted databases).
+const (
+	reasonTargetTimeOutOfRange = "target_time_out_of_range"
+	reasonNeededByBackups      = "needed_by_backups"
+)
+
+// Typed 503 refusals of a VPC create or a subnet create on a Proxmox location.
+//
+//   - vpc_network_unavailable: the location cannot take the network (a lasting
+//     refusal, for example several EVPN controllers). No Retry-After: retrying will not help.
+//   - vpc_sdn_sync_failed: the network sync failed for a transient reason and the VPC was
+//     not kept. Retry-After names the wait; the shared client already replayed it a few times.
+const (
+	reasonVpcNetworkUnavailable = "vpc_network_unavailable"
+	reasonVpcSdnSyncFailed      = "vpc_sdn_sync_failed"
+)
+
 // MapError converts a client *APIError into a tool-facing error carrying the
 // hints spec 17 requires. The client's APIError.Error() already appends the
 // IP-lock/scope hint for 401/403 and formats 422 field errors, so MapError
@@ -229,6 +264,9 @@ func MapError(err error) error {
 	case 401, 403:
 		return fmt.Errorf("access denied: %w", err)
 	case 409:
+		if apiErr.Reason == "vpc_in_use" || apiErr.Reason == "vpc_subnet_in_use" {
+			return fmt.Errorf("deletion did not start (%s). Release the assigned addresses before trying again. %w", apiErr.Reason, err)
+		}
 		// A create aimed at a VPC that is being deleted is a permanent refusal
 		// for that VPC: nothing was created and a retry gets the same answer.
 		if apiErr.Reason == client.ReasonVpcDeleting {
@@ -256,7 +294,10 @@ func MapError(err error) error {
 			if apiErr.RetryAfter > 0 {
 				wait = apiErr.RetryAfter.String()
 			}
-			return fmt.Errorf("refused (public_ip_operation_in_flight): a public address change for this instance is still being applied; nothing was changed, repeat the same call after %s: %w", wait, err)
+			return fmt.Errorf("refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after %s: %w", wait, err)
+		}
+		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
+			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
 		}
 		return err
 	case 422:
@@ -272,12 +313,27 @@ func MapError(err error) error {
 		case client.ReasonInvalidCloudConfig:
 			return fmt.Errorf("validation failed (invalid_cloud_config): cloudcfg must be cloud-init YAML (for example starting with #cloud-config), not a script; runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. The message names the key or line. Correct it and repeat the call: %w", err)
 		}
+		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
+			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
+		}
 		return fmt.Errorf("validation failed: %w", err)
 	case 500:
 		// A database failure never carries SQL text: a fixed sentence and the
 		// typed reason. The cause is on the panel side, not in the request.
 		if apiErr.Reason == client.ReasonDatabaseError {
 			return fmt.Errorf("panel database error (database_error): not caused by the request; try again later, and report it to the platform administrator if it persists: %w", err)
+		}
+		return err
+	case 503:
+		if apiErr.Reason == reasonVpcNetworkUnavailable {
+			return fmt.Errorf("refused (vpc_network_unavailable): this location cannot take the network right now, so nothing was created and retrying will not help. Do NOT repeat the call; tell the user to contact support or pick another location: %w", err)
+		}
+		if apiErr.Reason == reasonVpcSdnSyncFailed {
+			wait := "a minute"
+			if apiErr.RetryAfter > 0 {
+				wait = apiErr.RetryAfter.String()
+			}
+			return fmt.Errorf("unavailable (vpc_sdn_sync_failed, retryable): the network could not be provisioned and the call was retried a few times; the VPC was not kept. Repeat the same call once, after %s; if it fails again, stop and tell the user: %w", wait, err)
 		}
 		return err
 	case 429:
@@ -293,6 +349,52 @@ func MapError(err error) error {
 	default:
 		return err
 	}
+}
+
+// databaseRefusalHint says what to do about a typed refusal of a managed
+// database, cache or database plan call. Empty for any other reason.
+func databaseRefusalHint(reason string) string {
+	switch reason {
+	case client.ReasonTaskRunning, client.ReasonResizePending:
+		return "refused, retryable: an earlier change is not finished and nothing was changed; repeat the same call in a few minutes"
+	case client.ReasonRestartPending:
+		return "refused: a restart is already on its way and nothing was changed; for a restart call do not repeat, the restart that is already on its way does the work; for other calls repeat in a few minutes"
+	case client.ReasonDatabaseBusy:
+		return "refused: another operation is running on this database and nothing was started; repeat the call when it has finished"
+	case client.ReasonDatabaseSuspended:
+		return "refused: the database is suspended, so it cannot be restarted; repeating the call will not help"
+	case client.ReasonInsufficientHostMemory:
+		return "refused: there is not enough free memory for the new size and the database keeps running; choose a smaller plan or tell the user to contact support"
+	case client.ReasonRestartRefused:
+		return "refused: the restart was not confirmed and the server may still switch off (if it does, it is started again automatically); check the database before repeating"
+	case client.ReasonStartRefused:
+		return "refused: the server was off and could not be started yet; the start is tried again automatically for a while, and if the server stays off last_error says so and restart starts it"
+	case client.ReasonPlanInUse:
+		return "refused: databases still use this plan, so it was not deleted"
+	case client.ReasonCacheNotSupportedOnLocation:
+		return "refused: caches are not available in this location and nothing was created; use another location"
+	case client.ReasonCacheTopologyNotSupported:
+		return "refused: only a standalone cache is available; nothing was created"
+	case client.ReasonReplicaNeedsPersistence:
+		return "refused: a cache without persistence cannot have replicas"
+	case client.ReasonReplicaTLSNotSupported:
+		return "refused: a cache that requires TLS cannot have replicas"
+	case client.ReasonNodeUpgradeRequired:
+		return "refused: the server's host must be updated before this action can run; tell the user to contact support"
+	case client.ReasonRestartConfirmationRequired:
+		return "refused: this change restarts the database server and cuts active connections; nothing was changed. Prefer restart=\"later\" where supported (applies live settings with no restart). Ask the user first. Send restart=\"now\" (with confirm=true) or confirm_restart=true only when the user explicitly agreed to a restart now"
+	case client.ReasonUpgradeInProgress:
+		return "refused: an engine version upgrade is already open on this database and nothing was changed; while the database status is upgrading, wait until it finishes; if the message says the upgrade did not finish, or the status is error, stop and tell the user to contact support"
+	case client.ReasonPolicyInUse:
+		return "refused: attached databases still use point-in-time recovery on this policy; detach them first"
+	case client.ReasonParameterGroupInUse:
+		return "refused: one or more databases still use this parameter group; switch or detach them first"
+	case reasonTargetTimeOutOfRange:
+		return "refused: the database cannot be restored to that time and nothing was changed. The message names the window or the nearest times that can be restored; show them to the user and let the user choose, do not pick another time yourself"
+	case reasonNeededByBackups:
+		return "refused: backups of deleted databases still need this storage, so nothing was deleted and repeating the call will not help until those backups are gone (user.deleted_database_backup.list shows them). Deleting backups is permanent: ask the user first"
+	}
+	return ""
 }
 
 // OKResult is the structured output for action tools that mutate state but

@@ -53,7 +53,9 @@ type GetKubernetesClusterInput struct {
 	ID string `json:"id" jsonschema:"UUID of the cluster"`
 }
 
-type ListKubernetesClustersInput struct{}
+type ListKubernetesClustersInput struct {
+	ListLimit
+}
 
 type DeleteKubernetesClusterInput struct {
 	ID string `json:"id" jsonschema:"UUID of the cluster to delete"`
@@ -86,6 +88,7 @@ type KubernetesClusterResult struct {
 }
 
 type KubernetesClusterListResult struct {
+	ListMeta
 	Clusters []map[string]any `json:"clusters"`
 	Count    int              `json:"count"`
 }
@@ -116,6 +119,7 @@ type GetK8sNodePoolInput struct {
 }
 
 type ListK8sNodePoolsInput struct {
+	ListLimit
 	ClusterID string `json:"cluster_id" jsonschema:"UUID of the cluster"`
 }
 
@@ -156,6 +160,7 @@ type K8sNodePoolResult struct {
 }
 
 type K8sNodePoolListResult struct {
+	ListMeta
 	Pools []map[string]any `json:"pools"`
 	Count int              `json:"count"`
 }
@@ -180,6 +185,7 @@ type GetK8sSslCertInput struct {
 }
 
 type ListK8sSslCertsInput struct {
+	ListLimit
 	ClusterID string `json:"cluster_id" jsonschema:"UUID of the cluster"`
 }
 
@@ -195,6 +201,7 @@ type K8sSslCertResult struct {
 }
 
 type K8sSslCertListResult struct {
+	ListMeta
 	Certificates []map[string]any `json:"certificates"`
 	Count        int              `json:"count"`
 }
@@ -223,6 +230,7 @@ type GetK8sSgRuleInput struct {
 }
 
 type ListK8sSgRulesInput struct {
+	ListLimit
 	ClusterID string `json:"cluster_id" jsonschema:"UUID of the cluster"`
 	Scope     string `json:"scope" jsonschema:"lb, cp, or worker"`
 }
@@ -240,6 +248,7 @@ type K8sSgRuleResult struct {
 }
 
 type K8sSgRuleListResult struct {
+	ListMeta
 	Rules []map[string]any `json:"rules"`
 	Count int              `json:"count"`
 }

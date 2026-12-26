@@ -199,13 +199,25 @@ func TestTaskTools_PassFailureReasonThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	allReasons := []string{
+		"detach_not_confirmed", "detach_needs_stop", "disk_target_in_use", "no_space",
+		"device_busy", "permission_denied", "operation_timeout", "instance_not_running",
+		"instance_not_found", "resource_missing", "node_unavailable", "download_failed",
+		"node_worker_stopped", "disk_state_unclear", "server_unreachable", "invalid_cloud_config",
+		"insufficient_free_memory", "node_task_failed",
+	}
 	seen := 0
 	for _, tl := range listed.Tools {
 		switch tl.Name {
 		case "admin.task.list", "admin.task.get", "user.task.list":
 			seen++
-			if !strings.Contains(tl.Description, "failure_reason") || !strings.Contains(tl.Description, "detach_not_confirmed") {
+			if !strings.Contains(tl.Description, "failure_reason") {
 				t.Errorf("%s description lacks failure_reason: %q", tl.Name, tl.Description)
+			}
+			for _, reason := range allReasons {
+				if !strings.Contains(tl.Description, reason) {
+					t.Errorf("%s description lacks failure_reason value %q: %q", tl.Name, reason, tl.Description)
+				}
 			}
 		}
 	}

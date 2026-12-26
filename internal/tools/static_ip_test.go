@@ -1,6 +1,7 @@
 package tools_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -113,5 +114,30 @@ func TestStaticIP_AllocateRefusals(t *testing.T) {
 				t.Errorf("calls = %d, want 1", n)
 			}
 		})
+	}
+}
+
+// ip_id is deprecated and optional: without it the allocate body carries no ip_id.
+func TestStaticIP_AllocateWithoutIPID(t *testing.T) {
+	var body atomic.Value
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /static-ips/allocate", func(w http.ResponseWriter, r *http.Request) {
+		var m map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		body.Store(m)
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "static_ip": map[string]any{"id": "sip-9"}})
+	})
+	cs := connectSession(t, mux)
+
+	res := callTool(t, cs, "user.static_ip.allocate", map[string]any{"location_id": "hg-1"})
+	if res.IsError {
+		t.Fatalf("allocate without ip_id failed: %s", resultText(t, res))
+	}
+	got, _ := body.Load().(map[string]any)
+	if _, present := got["ip_id"]; present {
+		t.Errorf("body must not carry ip_id when it is not given: %v", got)
+	}
+	if got["location_id"] != "hg-1" {
+		t.Errorf("location_id = %v", got["location_id"])
 	}
 }

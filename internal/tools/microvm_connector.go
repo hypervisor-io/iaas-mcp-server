@@ -23,9 +23,13 @@ func init() {
 
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
-type ListMicrovmConnectorsInput struct{}
+type ListMicrovmConnectorsInput struct {
+	ListLimit
+}
 
-type ListMicrovmConnectorJobsInput struct{}
+type ListMicrovmConnectorJobsInput struct {
+	ListLimit
+}
 
 // CreateGithubMicrovmConnectorInput creates a github_app connector from an
 // existing GitHub App git source (see GitSource) that already has an
@@ -69,7 +73,7 @@ type UpdateMicrovmConnectorInput struct {
 	PlanID        string   `json:"plan_id,omitempty" jsonschema:"a plan available in location_id"`
 	ImageID       string   `json:"image_id,omitempty" jsonschema:"a ready image visible to the account"`
 	MaxConcurrent int      `json:"max_concurrent,omitempty" jsonschema:"maximum concurrent runners (1-20)"`
-	WarmCount     int      `json:"warm_count,omitempty" jsonschema:"runners kept warm and idle (0-5)"`
+	WarmCount     *int     `json:"warm_count,omitempty" jsonschema:"runners kept warm and idle (0-5)"`
 	Enabled       *bool    `json:"enabled,omitempty" jsonschema:"whether the connector is active; requires an existing or supplied plan and location"`
 }
 
@@ -81,6 +85,7 @@ type DeleteMicrovmConnectorInput struct {
 // MicrovmConnectorListResult is the flattened INDEX envelope: the
 // connectors plus the create-context catalog the API returns alongside them.
 type MicrovmConnectorListResult struct {
+	ListMeta
 	Connectors          []map[string]any `json:"connectors"`
 	Count               int              `json:"count"`
 	Plans               []map[string]any `json:"plans"`
@@ -91,6 +96,7 @@ type MicrovmConnectorListResult struct {
 }
 
 type MicrovmConnectorJobListResult struct {
+	ListMeta
 	Jobs  []map[string]any `json:"jobs"`
 	Count int              `json:"count"`
 }
@@ -220,8 +226,8 @@ func updateMicrovmConnector(ctx context.Context, cl *client.Client, in UpdateMic
 	if in.MaxConcurrent != 0 {
 		body["max_concurrent"] = in.MaxConcurrent
 	}
-	if in.WarmCount != 0 {
-		body["warm_count"] = in.WarmCount
+	if in.WarmCount != nil {
+		body["warm_count"] = *in.WarmCount
 	}
 	if in.Enabled != nil {
 		body["enabled"] = *in.Enabled
@@ -241,7 +247,7 @@ func deleteMicrovmConnector(ctx context.Context, cl *client.Client, in DeleteMic
 }
 
 func registerMicrovmConnectorTools(s *mcp.Server, deps Deps) {
-	Register(s, deps, Spec{Name: "user.microvm.connector.list", Description: "List the account's CI runner connectors, plus the location/plan/image/git-source catalog needed to create or edit one."}, listMicrovmConnectors)
+	Register(s, deps, Spec{Name: "user.microvm.connector.list", Description: "List the account's CI runner connectors, plus locations with UUIDs and slugs, plans, images and Git sources needed for setup."}, listMicrovmConnectors)
 	Register(s, deps, Spec{Name: "user.microvm.connector.jobs", Description: "List the CI run history across the account's connectors, newest first."}, listMicrovmConnectorJobs)
 	Register(s, deps, Spec{Name: "user.microvm.connector.create_github", Description: "Create a self-hosted GitHub Actions runner connector from a connected GitHub App git source. Warm runners are dispatched as on-demand microVMs."}, createGithubMicrovmConnector)
 	Register(s, deps, Spec{Name: "user.microvm.connector.create_gitlab", Description: "Create a self-hosted GitLab Runner connector authenticated with a GitLab runner registration token. Warm runners are dispatched as on-demand microVMs."}, createGitlabMicrovmConnector)

@@ -29,6 +29,7 @@ func init() {
 // ── inputs / outputs ────────────────────────────────────────────────────────
 
 type ListMicrovmImagesInput struct {
+	ListLimit
 	Search string `json:"search,omitempty" jsonschema:"filter by name substring"`
 	Kind   string `json:"kind,omitempty" jsonschema:"filter by source_kind: base, dockerfile, oci, git"`
 	Status string `json:"status,omitempty" jsonschema:"filter by build status: pending, building, ready, error"`
@@ -87,6 +88,7 @@ type MicrovmImageShowResult struct {
 }
 
 type MicrovmImageListResult struct {
+	ListMeta
 	Images []map[string]any `json:"images"`
 	Count  int              `json:"count"`
 }

@@ -159,6 +159,9 @@ func TestExec_MintsOnceCachesAndNeverLeaksTheToken(t *testing.T) {
 	if sc, _ := f.mints[0]["scopes"].([]any); len(sc) != 1 || sc[0] != "exec" {
 		t.Fatalf("scopes = %v", f.mints[0]["scopes"])
 	}
+	if f.mints[0]["neutral_path"] != true {
+		t.Fatalf("the access mint must ask for the neutral run base: %v", f.mints[0])
+	}
 	c := f.calls()
 	if len(c) != 2 || c[0].path != "/.virtconsole/run/v1/commands" || c[0].query != "stream=false" || !strings.HasPrefix(c[0].auth, "Bearer v1.k9.SECRET") {
 		t.Fatalf("node calls = %+v", c)
@@ -310,7 +313,7 @@ func TestACachedTokenNearExpiryIsReplaced(t *testing.T) {
 
 func TestBaseURLThatIsNotTheRunAPIIsNeverCalled(t *testing.T) {
 	// A node address with another path or a credentialed URL would send the token somewhere else.
-	for _, base := range []string{"/other/path", "/.virtconsole/run/v2"} {
+	for _, base := range []string{"/other/path", "/.virtconsole/run/v2", "/_run/v2", "/_run"} {
 		f, cs := newRunFixture(t)
 		master := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 200, map[string]any{"success": true, "base_url": f.nodeSrv.URL + base, "token": secretToken, "expires_at": time.Now().Add(time.Hour).Format(time.RFC3339)})
@@ -338,6 +341,39 @@ func TestBaseURLThatIsNotTheRunAPIIsNeverCalled(t *testing.T) {
 		}
 		noSecret(t, res)
 		_ = cs
+	}
+}
+
+// TERMINAL-PATH-351: a neutral base is accepted and the node is called on the base the platform returned.
+func TestTheNeutralRunBaseIsAcceptedAndCalledAsReturned(t *testing.T) {
+	var mu sync.Mutex
+	var paths []string
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		writeJSON(w, 200, map[string]any{"success": true, "command_id": "c", "exit_code": 0})
+	}))
+	defer node.Close()
+	master := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"success": true, "base_url": node.URL + "/_run/v1", "token": secretToken, "expires_at": time.Now().Add(time.Hour).Format(time.RFC3339)})
+	}))
+	defer master.Close()
+	deps := tools.Deps{TokenSource: func(_ context.Context) (*client.Client, error) {
+		return client.New(master.URL, "b", 2*time.Second, false), nil
+	}, AllowInsecureNodeURL: true}
+	server := mcp.NewServer(&mcp.Implementation{Name: "x", Version: "t"}, nil)
+	tools.RegisterAll(server, deps)
+	ct, st := mcp.NewInMemoryTransports()
+	ss, _ := server.Connect(context.Background(), st, nil)
+	defer ss.Close()
+	cs, _ := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "t"}, nil).Connect(context.Background(), ct, nil)
+	defer cs.Close()
+	res := callTool(t, cs, "user.microvm.exec", map[string]any{"id": "sb-1", "command": "x"})
+	mu.Lock()
+	defer mu.Unlock()
+	if res.IsError || len(paths) == 0 || !strings.HasPrefix(paths[0], "/_run/v1/") {
+		t.Fatalf("neutral base: error=%v paths=%v", res.IsError, paths)
 	}
 }
 

@@ -42,7 +42,9 @@ type GetAutoscalingGroupInput struct {
 	ID string `json:"id" jsonschema:"UUID of the scaling group"`
 }
 
-type ListAutoscalingGroupsInput struct{}
+type ListAutoscalingGroupsInput struct {
+	ListLimit
+}
 
 type UpdateAutoscalingGroupInput struct {
 	ID           string  `json:"id" jsonschema:"UUID of the scaling group"`
@@ -65,6 +67,7 @@ type AutoscalingGroupResult struct {
 }
 
 type AutoscalingGroupListResult struct {
+	ListMeta
 	Groups []map[string]any `json:"groups"`
 	Count  int              `json:"count"`
 }

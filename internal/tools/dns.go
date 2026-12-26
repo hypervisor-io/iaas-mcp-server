@@ -31,7 +31,9 @@ type GetDnsZoneInput struct {
 	ID string `json:"id" jsonschema:"UUID of the DNS zone"`
 }
 
-type ListDnsZonesInput struct{}
+type ListDnsZonesInput struct {
+	ListLimit
+}
 
 type UpdateDnsZoneInput struct {
 	ID          string `json:"id" jsonschema:"UUID of the DNS zone"`
@@ -53,6 +55,7 @@ type DnsZoneResult struct {
 }
 
 type DnsZoneListResult struct {
+	ListMeta
 	Zones []map[string]any `json:"zones"`
 	Count int              `json:"count"`
 }

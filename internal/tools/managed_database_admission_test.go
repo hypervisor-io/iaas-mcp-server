@@ -16,7 +16,7 @@ func TestManagedDatabaseAdmission_RefusalsAreToolErrors(t *testing.T) {
 		{"backup", "POST", "/backup", "restore_not_activated", nil},
 		{"backup", "POST", "/backup", "pitr_reopen_in_progress", nil},
 		{"backup", "POST", "/backup", "recovery_in_progress", nil},
-		{"restart", "POST", "/restart", "restore_not_activated", nil},
+		{"restart", "POST", "/restart", "restore_not_activated", map[string]any{"confirm": true}},
 		{"reset_password", "POST", "/reset-password", "restore_not_activated", nil},
 		{"resize", "PATCH", "/resize", "restore_not_activated", map[string]any{"db_plan_id": "plan-2"}},
 		{"apply_parameter_group", "PATCH", "/parameter-group", "restore_not_activated", map[string]any{"parameter_group_id": "pg-2"}},

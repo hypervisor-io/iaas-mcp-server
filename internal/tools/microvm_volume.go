@@ -22,6 +22,7 @@ func init() {
 }
 
 type ListMicrovmVolumesInput struct {
+	ListLimit
 	SandboxID string `json:"sandbox_id" jsonschema:"UUID of the sandbox"`
 }
 
@@ -48,6 +49,7 @@ type MicrovmVolumeResult struct {
 }
 
 type MicrovmVolumeListResult struct {
+	ListMeta
 	Volumes []map[string]any `json:"volumes"`
 	Count   int              `json:"count"`
 }

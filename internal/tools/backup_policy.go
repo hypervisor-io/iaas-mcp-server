@@ -42,7 +42,9 @@ type InstanceBackupPolicyIDInput struct {
 	ID string `json:"id" jsonschema:"UUID of the instance backup policy"`
 }
 
-type ListInstanceBackupPoliciesInput struct{}
+type ListInstanceBackupPoliciesInput struct {
+	ListLimit
+}
 
 type DeleteInstanceBackupPolicyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the policy to delete"`
@@ -59,6 +61,7 @@ type BackupPolicyResult struct {
 }
 
 type BackupPolicyListResult struct {
+	ListMeta
 	Policies []map[string]any `json:"policies"`
 	Count    int              `json:"count"`
 }
@@ -88,7 +91,9 @@ type DBBackupPolicyIDInput struct {
 	ID string `json:"id" jsonschema:"UUID of the db backup policy"`
 }
 
-type ListDBBackupPoliciesInput struct{}
+type ListDBBackupPoliciesInput struct {
+	ListLimit
+}
 
 type DeleteDBBackupPolicyInput struct {
 	ID string `json:"id" jsonschema:"UUID of the policy to delete"`
@@ -96,8 +101,9 @@ type DeleteDBBackupPolicyInput struct {
 }
 
 type DBBackupPolicyMemberInput struct {
-	PolicyID   string `json:"policy_id" jsonschema:"UUID of the backup policy"`
-	DatabaseID string `json:"database_id" jsonschema:"UUID of the managed database"`
+	PolicyID       string `json:"policy_id" jsonschema:"UUID of the backup policy"`
+	DatabaseID     string `json:"database_id" jsonschema:"UUID of the managed database"`
+	ConfirmRestart bool   `json:"confirm_restart,omitempty" jsonschema:"only send true after asking the user and getting explicit agreement to restart the database server now (turning point-in-time recovery on or off restarts it once and cuts active connections); otherwise leave unset and the API refuses with 409 restart_confirmation_required without changing anything"`
 }
 
 // ── instance policy handlers ────────────────────────────────────────────────
@@ -217,14 +223,14 @@ func deleteDBBackupPolicy(ctx context.Context, cl *client.Client, in DeleteDBBac
 }
 
 func attachDBBackupPolicy(ctx context.Context, cl *client.Client, in DBBackupPolicyMemberInput) (OKResult, error) {
-	if err := cl.AttachDatabaseToBackupPolicy(ctx, in.PolicyID, in.DatabaseID); err != nil {
+	if err := cl.AttachDatabaseToBackupPolicyWithOptions(ctx, in.PolicyID, in.DatabaseID, in.ConfirmRestart); err != nil {
 		return OKResult{}, err
 	}
 	return okResult("database attached to backup policy"), nil
 }
 
 func detachDBBackupPolicy(ctx context.Context, cl *client.Client, in DBBackupPolicyMemberInput) (OKResult, error) {
-	if err := cl.DetachDatabaseFromBackupPolicy(ctx, in.PolicyID, in.DatabaseID); err != nil {
+	if err := cl.DetachDatabaseFromBackupPolicyWithOptions(ctx, in.PolicyID, in.DatabaseID, in.ConfirmRestart); err != nil {
 		return OKResult{}, err
 	}
 	return okResult("database detached from backup policy"), nil
@@ -244,14 +250,15 @@ func registerBackupPolicyTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "user.instance_backup_policy.detach_instance", Description: "Detach an instance from a backup policy."}, detachInstanceBackupPolicy)
 
 	// DB backup policies.
-	Register(s, deps, Spec{Name: "user.db_backup_policy.create", Description: "Create a database backup policy (S3 destination)."}, createDBBackupPolicy)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.list", Description: "List all database backup policies."}, listDBBackupPolicies)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.get", Description: "Get a database backup policy by UUID."}, getDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.create", Description: "Create a database backup policy (S3 destination). With pitr_enabled, PostgreSQL sends its WAL continuously; MySQL and MariaDB send their binary logs only with each incremental backup, so incremental_frequency \"none\" lets them be restored only to the backups themselves. The result then carries pitr_warning: tell the user."}, createDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.list", Description: "List all database backup policies. pitr_warning (read only, null when there is nothing to say, absent on older panels) says what point-in-time recovery cannot do with the policy's settings."}, listDBBackupPolicies)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.get", Description: "Get a database backup policy by UUID. pitr_warning (read only, null when there is nothing to say, absent on older panels) says what point-in-time recovery cannot do with the policy's settings."}, getDBBackupPolicy)
 	Register(s, deps, Spec{
-		Name:        "user.db_backup_policy.delete",
-		Description: "Delete a database backup policy. DESTRUCTIVE: requires \"confirm\": true.",
-		Destructive: true,
+		Name:           "user.db_backup_policy.delete",
+		Description:    "Delete a database backup policy. DESTRUCTIVE: requires \"confirm\": true. Ask the user first. Refused with 409 policy_in_use while an attached database has point-in-time recovery set up (detach it first), or 409 policy_holds_deleted_database_backups.",
+		Destructive:    true,
+		ConfirmRefusal: "refusing user.db_backup_policy.delete: deletes this database backup policy permanently (no way back; refused with 409 policy_in_use while PITR databases remain attached or 409 policy_holds_deleted_database_backups). Ask the user first. Send \"confirm\": true only when the user agreed.",
 	}, deleteDBBackupPolicy)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.attach_database", Description: "Attach a managed database to a backup policy."}, attachDBBackupPolicy)
-	Register(s, deps, Spec{Name: "user.db_backup_policy.detach_database", Description: "Detach a managed database from a backup policy."}, detachDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.attach_database", Description: "Attach a managed database to a backup policy. When the policy turns on point-in-time recovery, this restarts the database server once (cutting active connections, brief downtime). Ask the user first. Send confirm_restart true only when the user agreed to a restart now; otherwise leave it unset and the API returns 409 restart_confirmation_required without changing anything."}, attachDBBackupPolicy)
+	Register(s, deps, Spec{Name: "user.db_backup_policy.detach_database", Description: "Detach a managed database from a backup policy. When point-in-time recovery is set up, detaching turns it off and restarts the database server once (cutting active connections, brief downtime). Ask the user first. Send confirm_restart true only when the user agreed to a restart now; otherwise leave it unset and the API returns 409 restart_confirmation_required without changing anything."}, detachDBBackupPolicy)
 }

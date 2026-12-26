@@ -66,7 +66,9 @@ type DeleteDnsRecordHealthCheckInput struct {
 	Confirmation
 }
 
-type ListTasksInput struct{}
+type ListTasksInput struct {
+	ListLimit
+}
 
 type DeleteTaskInput struct {
 	ID string `json:"id" jsonschema:"UUID of the task record to delete"`

@@ -18,6 +18,7 @@ func init() {
 }
 
 type BillingInvoiceListInput struct {
+	ListLimit
 	Status string `json:"status,omitempty" jsonschema:"optional status filter: issued, partially_paid, paid, credited, written_off, cancelled or refunded"`
 	Source string `json:"source,omitempty" jsonschema:"optional origin filter: usage (monthly usage invoice) or top_up"`
 }
@@ -36,7 +37,7 @@ func registerBillingTools(s *mcp.Server, deps Deps) {
 			return objectResult(cl.GetBillingUsage(ctx))
 		})
 	Register(s, deps, Spec{Name: "user.billing.payment_methods", Description: "List the saved payment methods (cards) of the account: brand, last four digits, expiry, status and which one is the default, used for automatic charges of postpaid invoices. Never returns a token. Adding, removing or choosing a method is done in the panel."},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (ItemsResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (ItemsResult, error) {
 			return itemsResult(cl.ListPaymentMethods(ctx))
 		})
 	Register(s, deps, Spec{Name: "user.billing.invoice_list", Description: "List the tax invoices and credit notes of the account, newest first. Amounts are integer minor units of the invoice currency; amount_due_minor is what is still owed. billed_externally marks an invoice that an external billing platform collects."},

@@ -13,7 +13,9 @@ import (
 // paths are instance-scoped. Deploy is async: if the Docker engine is not yet
 // installed it is installed first (wait until enabled), then the app/compose is
 // deployed and polled to "running" (fail "error"/"failed"). Delete is
-// synchronous. There is no logs/control/retry client method, so none is exposed.
+// synchronous after acceptance. Logs require current instance manage permission
+// and explicit Git read/write consent; the build_log field may be omitted.
+// Controls are registered separately and preserve source-work conflict refusals.
 
 func init() {
 	toolRegistrars = append(toolRegistrars, registerDockerTools)
@@ -40,6 +42,7 @@ type GetDockerDeploymentInput struct {
 }
 
 type ListDockerDeploymentsInput struct {
+	ListLimit
 	InstanceID string `json:"instance_id" jsonschema:"UUID of the instance"`
 }
 
@@ -54,6 +57,7 @@ type DockerDeploymentResult struct {
 }
 
 type DockerDeploymentListResult struct {
+	ListMeta
 	Deployments []map[string]any `json:"deployments"`
 	Count       int              `json:"count"`
 }
@@ -162,11 +166,11 @@ func registerDockerTools(s *mcp.Server, deps Deps) {
 		Name:        "user.docker_deployment.deploy_compose",
 		Description: "Deploy a Docker Compose stack (from an HTTPS URL) on an instance and wait until running.",
 	}, deployDockerCompose)
-	Register(s, deps, Spec{Name: "user.docker_deployment.list", Description: "List Docker deployments on an instance."}, listDockerDeployments)
-	Register(s, deps, Spec{Name: "user.docker_deployment.get", Description: "Get a Docker deployment by instance and deployment UUID."}, getDockerDeployment)
+	Register(s, deps, Spec{Name: "user.docker_deployment.list", Description: "List Docker deployments on an instance. Build logs are omitted without instance manage permission and explicit git_apps:read or git_apps:write consent."}, listDockerDeployments)
+	Register(s, deps, Spec{Name: "user.docker_deployment.get", Description: "Get a Docker deployment by instance and deployment UUID. Build logs may be omitted by current instance permission and explicit Git consent."}, getDockerDeployment)
 	Register(s, deps, Spec{
 		Name:        "user.docker_deployment.delete",
-		Description: "Delete a Docker deployment. DESTRUCTIVE: requires \"confirm\": true.",
+		Description: "Delete a Docker deployment; active source work returns 409 git_deployment_in_progress, and connected Git source rows require git_apps:write (403 insufficient_scope). DESTRUCTIVE: requires \"confirm\": true.",
 		Destructive: true,
 	}, deleteDockerDeployment)
 }

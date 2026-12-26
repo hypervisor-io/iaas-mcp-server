@@ -34,7 +34,10 @@ import (
 //   - every response body is read through a size limit.
 
 const (
-	runAPIPathPrefix  = "/.virtconsole/run/v1"
+	runAPIPathPrefix = "/.virtconsole/run/v1"
+	// runAPIPathNeutral is the same base without the platform name (TERMINAL-PATH-351). The platform returns it
+	// only to a caller that asks for it; this server does not yet, but accepts it, and calls the base it was given.
+	runAPIPathNeutral = "/_run/v1"
 	runAPIMintSkew    = 30 * time.Second
 	runAPIMaxBody     = 8 << 20 // JSON bodies from the node
 	runAPIMaxFileRead = 1 << 20 // bytes of file content a tool asks for at most is far below this
@@ -158,7 +161,7 @@ func (d Deps) runSessionFor(ctx context.Context, cl *client.Client, sandboxID st
 			return s, key, nil
 		}
 	}
-	out, err := cl.MintMicrovmAccess(ctx, sandboxID, client.MicrovmAccessRequest{Scopes: scopes, TTLSeconds: 900})
+	out, err := cl.MintMicrovmAccess(ctx, sandboxID, client.MicrovmAccessRequest{Scopes: scopes, TTLSeconds: 900, NeutralPath: true})
 	if err != nil {
 		return runSession{}, key, err
 	}
@@ -190,7 +193,7 @@ func (d Deps) checkNodeURL(base string) error {
 	if u.Scheme != "https" && !(d.AllowInsecureNodeURL && u.Scheme == "http") {
 		return errors.New("the platform returned a sandbox run API address this server will not call (not https)")
 	}
-	if strings.TrimRight(u.Path, "/") != runAPIPathPrefix {
+	if p := strings.TrimRight(u.Path, "/"); p != runAPIPathPrefix && p != runAPIPathNeutral {
 		return errors.New("the platform returned a sandbox run API address this server will not call (unexpected path)")
 	}
 

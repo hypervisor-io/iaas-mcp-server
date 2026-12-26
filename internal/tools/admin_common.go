@@ -10,6 +10,7 @@ package tools
 type AdminListResult struct {
 	Items []map[string]any `json:"items"`
 	Count int              `json:"count"`
+	ListMeta
 }
 
 // AdminItemResult is the shared output for admin single-object reads (which

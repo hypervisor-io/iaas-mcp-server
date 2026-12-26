@@ -2,9 +2,15 @@ package tools
 
 import (
 	"context"
+	"fmt"
+	"math"
+	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/hypervisor-io/iaas-mcp-server/internal/iaasauth"
 	"github.com/hypervisor-io/terraform-provider-iaas/client"
 )
 
@@ -29,6 +35,7 @@ func init() {
 // AdminNodeIssueListInput optionally filters node issues by status (e.g.
 // "open", "resolved"); omitted returns every status.
 type AdminNodeIssueListInput struct {
+	ListLimit
 	Status string `json:"status,omitempty" jsonschema:"optional status filter (e.g. open, resolved)"`
 }
 
@@ -59,6 +66,7 @@ func adminResolveNodeIssue(ctx context.Context, cl *client.Client, in AdminNodeI
 
 // AdminBackupJobListInput scopes the backup-job list to a hypervisor group.
 type AdminBackupJobListInput struct {
+	ListLimit
 	GroupID string `json:"group_id" jsonschema:"UUID of the hypervisor group"`
 }
 
@@ -123,22 +131,36 @@ type AdminMigratePrecheckInput struct {
 // possibly customer-facing VM between physical hosts), so it requires
 // explicit human confirmation like any other D3 high-risk admin mutation.
 type AdminMigrateInput struct {
-	InstanceID         string   `json:"instance_id" jsonschema:"UUID of the instance to migrate"`
-	TargetNode         string   `json:"target_node" jsonschema:"destination PVE node"`
-	Online             *bool    `json:"online,omitempty" jsonschema:"optional: live-migrate without stopping the VM"`
-	Bwlimit            *float64 `json:"bwlimit,omitempty" jsonschema:"optional bandwidth limit in KiB/s"`
-	TargetStorage      string   `json:"targetstorage,omitempty" jsonschema:"optional destination storage (defaults to the same storage id on the target node)"`
-	MigrationNetwork   string   `json:"migration_network,omitempty" jsonschema:"optional CIDR to route migration traffic over"`
-	WithLocalDisks     *bool    `json:"with_local_disks,omitempty" jsonschema:"optional: migrate local disks along with the VM"`
-	WithConntrackState *bool    `json:"with_conntrack_state,omitempty" jsonschema:"optional: migrate the firewall conntrack state (online migration, PVE >= 9 only)"`
+	InstanceID         string  `json:"instance_id" jsonschema:"UUID of the instance to migrate"`
+	TargetNode         string  `json:"target_node" jsonschema:"destination PVE node"`
+	Online             *bool   `json:"online,omitempty" jsonschema:"optional: live-migrate without stopping the VM"`
+	Bwlimit            *uint64 `json:"bwlimit,omitempty" jsonschema:"non-HA only: integer bandwidth limit in KiB/s"`
+	TargetStorage      string  `json:"targetstorage,omitempty" jsonschema:"non-HA only: destination storage ID or complete source:target pairs from precheck"`
+	WithLocalDisks     *bool   `json:"with_local_disks,omitempty" jsonschema:"non-HA only: migrate local disks along with the VM"`
+	WithConntrackState *bool   `json:"with_conntrack_state,omitempty" jsonschema:"migrate firewall connection state only if conntrack_supported and online"`
 	Confirmation
 }
 
 func adminMigratePrecheck(ctx context.Context, cl *client.Client, in AdminMigratePrecheckInput) (AdminItemResult, error) {
-	return adminItem(cl.AdminMigratePrecheck(ctx, in.InstanceID, in.TargetNode))
+	return adminItem(cl.AdminMigratePrecheck(ctx, strings.TrimSpace(in.InstanceID), strings.TrimSpace(in.TargetNode)))
 }
 
-func adminMigrateInstance(ctx context.Context, cl *client.Client, in AdminMigrateInput) (OKResult, error) {
+// AdminMigrateResult reports submission. The task tracks verified placement.
+type AdminMigrateResult struct {
+	OK                    bool   `json:"ok"`
+	Message               string `json:"message"`
+	TaskID                string `json:"task_id,omitempty"`
+	TargetNode            string `json:"target_node"`
+	PendingReconciliation bool   `json:"pending_reconciliation"`
+}
+
+func adminMigrateInstance(ctx context.Context, raw iaasauth.RawAPISource, in AdminMigrateInput) (AdminMigrateResult, error) {
+	in.InstanceID = strings.TrimSpace(in.InstanceID)
+	in.TargetNode = strings.TrimSpace(in.TargetNode)
+	in.TargetStorage = strings.TrimSpace(in.TargetStorage)
+	if in.InstanceID == "" || in.TargetNode == "" {
+		return AdminMigrateResult{}, fmt.Errorf("instance_id and target_node are required")
+	}
 	opts := map[string]any{
 		"target_node": in.TargetNode,
 	}
@@ -146,13 +168,13 @@ func adminMigrateInstance(ctx context.Context, cl *client.Client, in AdminMigrat
 		opts["online"] = *in.Online
 	}
 	if in.Bwlimit != nil {
+		if *in.Bwlimit > math.MaxInt64 {
+			return AdminMigrateResult{}, fmt.Errorf("bwlimit %d is too large: use at most %d KiB/s", *in.Bwlimit, int64(math.MaxInt64))
+		}
 		opts["bwlimit"] = *in.Bwlimit
 	}
 	if in.TargetStorage != "" {
 		opts["targetstorage"] = in.TargetStorage
-	}
-	if in.MigrationNetwork != "" {
-		opts["migration_network"] = in.MigrationNetwork
 	}
 	if in.WithLocalDisks != nil {
 		opts["with_local_disks"] = *in.WithLocalDisks
@@ -160,10 +182,27 @@ func adminMigrateInstance(ctx context.Context, cl *client.Client, in AdminMigrat
 	if in.WithConntrackState != nil {
 		opts["with_conntrack_state"] = *in.WithConntrackState
 	}
-	if _, err := cl.AdminMigrateInstance(ctx, in.InstanceID, opts); err != nil {
-		return OKResult{}, err
+	// The pinned client retries a lost acknowledgement. Use the single-request path
+	// until the shared client with the new AdminMigrateInstance is released.
+	reply, err := panelWriteOnce(ctx, raw, http.MethodPost, "/v1/instance/"+url.PathEscape(in.InstanceID)+"/proxmox-migrate", opts)
+	if err != nil {
+		return AdminMigrateResult{}, err
 	}
-	return okResult("migration started"), nil
+	data, _ := reply["data"].(map[string]any)
+	task, _ := data["task_id"].(string)
+	rawPending, supplied := data["pending_reconciliation"]
+	pending, valid := rawPending.(bool)
+	message, _ := reply["message"].(string)
+	if reply["success"] == false {
+		return AdminMigrateResult{}, fmt.Errorf("migration refused: %s", message)
+	}
+	if reply["success"] != true || strings.TrimSpace(task) == "" || data["target_node"] != in.TargetNode || (supplied && !valid) {
+		return AdminMigrateResult{}, fmt.Errorf("migration acknowledgement incomplete or inconsistent. Check the panel task and guest placement before retrying")
+	}
+	if message == "" {
+		message = "Migration requested. Check the task for verified placement before retrying."
+	}
+	return AdminMigrateResult{OK: true, Message: message, TaskID: task, TargetNode: in.TargetNode, PendingReconciliation: pending}, nil
 }
 
 // ── registration ────────────────────────────────────────────────────────────
@@ -209,13 +248,15 @@ func registerAdminProxmoxTools(s *mcp.Server, deps Deps) {
 
 	Register(s, deps, Spec{
 		Name:        "admin.instance.migrate_precheck",
-		Description: "Run the pre-migration compatibility check for moving a VM to another node in the same PVE cluster (admin).",
+		Description: "List eligible PVE nodes, storage remaps, HA dependencies, maintenance and guest identity blockers before migrating (admin).",
 		Admin:       true,
 	}, adminMigratePrecheck)
 	Register(s, deps, Spec{
 		Name:        "admin.instance.migrate",
-		Description: "Migrate a running VM to another node in the same PVE cluster (maintenance evacuation / rebalancing). This moves a live, possibly customer-facing VM between physical hosts. DESTRUCTIVE: requires \"confirm\": true.",
+		Description: "Migrate a running VM to another node in the same PVE cluster (maintenance evacuation / rebalancing). Run migrate_precheck first. Omit local disk, storage and bandwidth overrides on HA guests. Wait for task confirmation before retrying or planning another move. DESTRUCTIVE: requires \"confirm\": true.",
 		Admin:       true,
 		Destructive: true,
-	}, adminMigrateInstance)
+	}, func(ctx context.Context, _ *client.Client, in AdminMigrateInput) (AdminMigrateResult, error) {
+		return adminMigrateInstance(ctx, deps.RawAPI, in)
+	})
 }

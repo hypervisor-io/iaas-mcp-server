@@ -20,7 +20,7 @@ func init() {
 
 func registerAdminUserTools(s *mcp.Server, deps Deps) {
 	Register(s, deps, Spec{Name: "admin.user.list", Description: "List all users (admin).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListUsers(ctx))
 		})
 	Register(s, deps, Spec{Name: "admin.user.get", Description: "Get a user by UUID (admin).", Admin: true},
@@ -28,7 +28,7 @@ func registerAdminUserTools(s *mcp.Server, deps Deps) {
 			return adminItem(cl.AdminGetUser(ctx, in.ID))
 		})
 	Register(s, deps, Spec{Name: "admin.session.list", Description: "List active admin/user sessions (admin, read-only).", Admin: true},
-		func(ctx context.Context, cl *client.Client, _ EmptyInput) (AdminListResult, error) {
+		func(ctx context.Context, cl *client.Client, _ AdminListInput) (AdminListResult, error) {
 			return adminList(cl.AdminListSessions(ctx))
 		})
 }

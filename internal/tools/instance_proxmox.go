@@ -22,6 +22,7 @@ func init() {
 
 // SnapshotListInput identifies the instance whose snapshots are listed.
 type SnapshotListInput struct {
+	ListLimit
 	InstanceID string `json:"instance_id" jsonschema:"UUID of the instance"`
 }
 
@@ -46,6 +47,7 @@ type SnapshotActionInput struct {
 
 // SnapshotListResult wraps the instance's PVE snapshot list plus its count.
 type SnapshotListResult struct {
+	ListMeta
 	Snapshots []map[string]any `json:"snapshots"`
 	Count     int              `json:"count"`
 }

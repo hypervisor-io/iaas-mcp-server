@@ -27,7 +27,9 @@ type GetProjectInput struct {
 	ID string `json:"id" jsonschema:"UUID of the project"`
 }
 
-type ListProjectsInput struct{}
+type ListProjectsInput struct {
+	ListLimit
+}
 
 type UpdateProjectInput struct {
 	ID          string `json:"id" jsonschema:"UUID of the project"`
@@ -59,6 +61,7 @@ type ProjectResult struct {
 }
 
 type ProjectListResult struct {
+	ListMeta
 	Projects []map[string]any `json:"projects"`
 	Count    int              `json:"count"`
 }
