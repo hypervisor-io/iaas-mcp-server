@@ -8,6 +8,7 @@ package tools_test
 // pseudo-version) instead.
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -23,8 +24,28 @@ func TestGoModReplaceGuard(t *testing.T) {
 		t.Fatalf("reading %s: %v", goModPath, err)
 	}
 
+	for _, bad := range badReplaceLines(string(raw)) {
+		t.Errorf("%s:%s; a local replace breaks builds outside this workspace and must not be committed.\nRequire a published module version instead.", goModPath, bad)
+	}
+}
+
+// badReplaceLines walks go.mod text and returns one "line: reason" entry for
+// each replace line that the guard refuses.
+func badReplaceLines(gomod string) []string {
+	var bad []string
+	check := func(lineNo int, fields []string) {
+		for i, f := range fields {
+			if f == "=>" && i+1 < len(fields) {
+				if isLocalReplaceTarget(fields[i+1]) {
+					bad = append(bad, fmt.Sprintf("%d: replace directive targets a local filesystem path (%s)", lineNo, fields[i+1]))
+				}
+				return
+			}
+		}
+	}
+
 	inReplaceBlock := false
-	for lineNo, line := range strings.Split(string(raw), "\n") {
+	for i, line := range strings.Split(gomod, "\n") {
 		if idx := strings.Index(line, "//"); idx >= 0 {
 			line = line[:idx]
 		}
@@ -35,34 +56,67 @@ func TestGoModReplaceGuard(t *testing.T) {
 
 		switch {
 		case fields[0] == "replace" && len(fields) == 1:
-			t.Fatalf("%s:%d: bare `replace` keyword; expected `replace (` block or single-line form", goModPath, lineNo+1)
+			bad = append(bad, fmt.Sprintf("%d: bare `replace` keyword; expected `replace (` block or single-line form", i+1))
 		case fields[0] == "replace" && fields[1] == "(":
 			inReplaceBlock = true
 		case fields[0] == "replace":
-			checkReplaceTarget(t, goModPath, lineNo+1, fields[1:])
+			check(i+1, fields[1:])
 		case fields[0] == ")" && inReplaceBlock:
 			inReplaceBlock = false
 		case inReplaceBlock:
-			checkReplaceTarget(t, goModPath, lineNo+1, fields)
+			check(i+1, fields)
+		}
+	}
+	return bad
+}
+
+// isLocalReplaceTarget reports whether a replace target is a filesystem path.
+// go.mod allows the path to be quoted with double quotes or back quotes. Only
+// the opening quote is removed, because a quoted path with a space reaches this
+// function cut at the space, without its closing quote.
+func isLocalReplaceTarget(target string) bool {
+	if target != "" && (target[0] == '"' || target[0] == '`') {
+		target = target[1:]
+	}
+	return strings.HasPrefix(target, ".") || strings.HasPrefix(target, "/")
+}
+
+func TestIsLocalReplaceTarget(t *testing.T) {
+	cases := []struct {
+		target string
+		want   bool
+	}{
+		{`../dep`, true},
+		{`./dep`, true},
+		{`/abs/dep`, true},
+		{`"../dep"`, true},
+		{`"./dep"`, true},
+		{`"/abs/dep"`, true},
+		{"`../dep`", true},
+		{`"../my`, true},
+		{`example.com/dep`, false},
+		{`example.com/some.dep`, false},
+		{``, false},
+	}
+	for _, c := range cases {
+		if got := isLocalReplaceTarget(c.target); got != c.want {
+			t.Errorf("isLocalReplaceTarget(%q) = %v, want %v", c.target, got, c.want)
 		}
 	}
 }
 
-// checkReplaceTarget inspects one replace entry (`old [v] => new [v]`) and
-// fails the test when the replacement target is a filesystem path.
-func checkReplaceTarget(t *testing.T, path string, lineNo int, fields []string) {
-	t.Helper()
-	for i, f := range fields {
-		if f != "=>" || i+1 >= len(fields) {
-			continue
-		}
-		target := fields[i+1]
-		if strings.HasPrefix(target, ".") || strings.HasPrefix(target, "/") {
-			t.Fatalf(
-				"%s:%d: replace directive targets a local filesystem path (%q); a local replace breaks builds outside this workspace and must not be committed.\nRequire a published module version instead.",
-				path, lineNo, target,
-			)
-		}
-		return
+func TestBadReplaceLinesQuotedPaths(t *testing.T) {
+	gomod := `module example.com/m
+
+replace example.com/single => "../single"
+
+replace (
+	example.com/block v1.0.0 => "./block"
+	example.com/fine => example.com/dep v1.2.3
+)
+`
+	got := badReplaceLines(gomod)
+	if len(got) != 2 || !strings.HasPrefix(got[0], "3:") || !strings.HasPrefix(got[1], "6:") {
+		t.Errorf("badReplaceLines = %q, want the quoted replaces on lines 3 and 6", got)
 	}
 }
