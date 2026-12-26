@@ -34,6 +34,51 @@ type CreateInstanceInput struct {
 	Firmware    string   `json:"firmware,omitempty" jsonschema:"optional firmware, bios or uefi (default bios; a uefi-only image defaults to uefi). A choice the image's boot_mode cannot start is refused with 422 firmware_unsupported_by_image"`
 	Idempotent
 	Cloudcfg string `json:"cloudcfg,omitempty" jsonschema:"optional cloud-init user-data (YAML or JSON), for example starting with #cloud-config; not a script. runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. A wrong document is refused with 422 invalid_cloud_config naming the key or line"`
+	// SecurityGroupIDs (task 356): attached before the instance is deployed or
+	// booted. Create-only on the server; in-place management is the
+	// user.security_group tools.
+	SecurityGroupIDs []string `json:"security_group_ids,omitempty" jsonschema:"optional UUIDs of security groups of the account (at most 10 distinct groups), attached before the server is deployed or booted. A group that does not exist, is global, or belongs to another account is refused with 422 security_group_not_attachable; more than 10 with 422 max_security_groups_exceeded; nothing is created in either case"`
+	// Desktop (task 356, Beta): enable Virtual Desktop access at create time.
+	// Requires image_id (a Windows image).
+	Desktop *CreateDesktopInput `json:"desktop,omitempty" jsonschema:"optional Virtual Desktop (Beta) to enable at create time: {mode, user, username?, display_name?, admin?, windows_username?, windows_password?, windows_domain?}, the same inputs as user.instance.desktop.enable (user keep is refused at create). Requires a Windows image_id; refused with 422 not_available while the desktop feature is off or the image is not Windows. The setup is asynchronous and a desktop setup failure never fails or rolls back the server create"`
+}
+
+// CreateDesktopInput is the optional desktop object of user.instance.create:
+// the same inputs as the enable endpoint (user "keep" is refused at create).
+type CreateDesktopInput struct {
+	Mode            string `json:"mode" jsonschema:"managed (the platform creates and manages the Windows account) or existing (the credentials of an existing Windows account are given)"`
+	User            string `json:"user" jsonschema:"new (create a desktop user; username required, a one-time portal password is returned in the create result) or the UUID of an existing desktop user of the account. keep is refused at create"`
+	Username        string `json:"username,omitempty" jsonschema:"desktop user name for user new: 1-64 characters, [a-z0-9][a-z0-9._@-]{0,63}, unique per account"`
+	DisplayName     string `json:"display_name,omitempty" jsonschema:"optional display name of the desktop user, up to 100 characters"`
+	Admin           bool   `json:"admin,omitempty" jsonschema:"managed mode only: the desktop user opens the desktop as a Windows administrator (default false)"`
+	WindowsUsername string `json:"windows_username,omitempty" jsonschema:"existing mode: the Windows account name, up to 64 characters"`
+	WindowsPassword string `json:"windows_password,omitempty" jsonschema:"existing mode: the password of the existing Windows account, up to 256 characters (never trimmed)"`
+	WindowsDomain   string `json:"windows_domain,omitempty" jsonschema:"existing mode: optional Windows domain, up to 64 characters"`
+}
+
+// desktopCreateObject builds the create-time desktop object; only set fields
+// ride along.
+func desktopCreateObject(d *CreateDesktopInput) map[string]any {
+	obj := map[string]any{"mode": d.Mode, "user": d.User}
+	if d.Username != "" {
+		obj["username"] = d.Username
+	}
+	if d.DisplayName != "" {
+		obj["display_name"] = d.DisplayName
+	}
+	if d.Admin {
+		obj["admin"] = true
+	}
+	if d.WindowsUsername != "" {
+		obj["windows_username"] = d.WindowsUsername
+	}
+	if d.WindowsPassword != "" {
+		obj["windows_password"] = d.WindowsPassword
+	}
+	if d.WindowsDomain != "" {
+		obj["windows_domain"] = d.WindowsDomain
+	}
+	return obj
 }
 
 // validateFirmware refuses a firmware other than bios or uefi before any call (IMAGE-BOOT-MODE). Empty means "not chosen".
@@ -61,9 +106,13 @@ type DeleteInstanceInput struct {
 	Confirmation
 }
 
-// InstanceResult wraps a single instance object (the bare SHOW model).
+// InstanceResult wraps a single instance object (the bare SHOW model). On a
+// create that requested a desktop it also carries the create-time desktop
+// object, whose password (only when a new desktop user was created) is the
+// ONE-TIME portal password shown exactly once and never by any later read.
 type InstanceResult struct {
 	Instance map[string]any `json:"instance"`
+	Desktop  map[string]any `json:"desktop,omitempty"`
 }
 
 // InstanceListResult wraps the instance list plus its count.
@@ -105,11 +154,49 @@ func createInstance(ctx context.Context, cl *client.Client, in CreateInstanceInp
 	if in.Hostname != "" {
 		phase1["hostname"] = in.Hostname
 	}
+	// security_group_ids (task 356): attached before any deploy or boot. The
+	// typed refusals (422 security_group_not_attachable, 422
+	// max_security_groups_exceeded) create nothing and surface through MapError.
+	if len(in.SecurityGroupIDs) > 0 {
+		phase1["security_group_ids"] = in.SecurityGroupIDs
+	}
+	// desktop (task 356, Beta): the create-time desktop object. It requires
+	// image_id in the create body (the platform decides Windows-ness there);
+	// the create answer carries the top-level desktop object whose password is
+	// the ONE-TIME portal password, so the FULL envelope is read here.
+	var createDesktop map[string]any
+	if in.Desktop != nil {
+		if in.ImageID == "" {
+			return InstanceResult{}, errors.New("desktop at create time requires image_id (a Windows image the account may deploy)")
+		}
+		phase1["image_id"] = in.ImageID
+		phase1["desktop"] = desktopCreateObject(in.Desktop)
+		createDesktop = map[string]any{}
+	}
 
 	// 3397-CREATE-IDEM: the create carries an Idempotency-Key (the caller's
 	// idempotency_key, else a fresh one per tool call) so a retried call is
 	// replayed by the platform instead of creating a second, billed instance.
-	created, err := cl.CreateCSInstanceWithKey(ctx, phase1, IdempotencyKeyFromContext(ctx))
+	var created map[string]any
+	var err error
+	idemKey := IdempotencyKeyFromContext(ctx)
+	if createDesktop != nil {
+		var env map[string]any
+		env, err = cl.CreateCSInstanceEnvelopeWithKey(ctx, phase1, idemKey)
+		if err == nil {
+			created, _ = env["instance"].(map[string]any)
+			if d, ok := env["desktop"].(map[string]any); ok {
+				createDesktop = d
+			} else {
+				// A desktop setup failure never fails the server create: the
+				// platform returns no desktop object and the desktop GET
+				// reports the actual state.
+				createDesktop = nil
+			}
+		}
+	} else {
+		created, err = cl.CreateCSInstanceWithKey(ctx, phase1, idemKey)
+	}
 	if err != nil {
 		return InstanceResult{}, err
 	}
@@ -156,7 +243,7 @@ func createInstance(ctx context.Context, cl *client.Client, in CreateInstanceInp
 	if err != nil {
 		return InstanceResult{}, err
 	}
-	return InstanceResult{Instance: obj}, nil
+	return InstanceResult{Instance: obj, Desktop: createDesktop}, nil
 }
 
 // getInstance returns the bare instance model; a 404 maps to a not-found error.
@@ -204,7 +291,13 @@ func registerInstanceTools(s *mcp.Server, deps Deps) {
 			"OS image, and waits until the deploy task completes; returns the deployed instance. The hostname and cloudcfg " +
 			"are checked by the platform: a hostname that is not a host name (RFC 1123, no underscore) is refused with 422 " +
 			"invalid_hostname before anything is created; a wrong cloudcfg is refused with 422 invalid_cloud_config after the " +
-			"instance record was created (the error names its id: fix the input and call user.instance.deploy, or delete it).",
+			"instance record was created (the error names its id: fix the input and call user.instance.deploy, or delete it). " +
+			"Optional security_group_ids (at most 10 UUIDs of the account's groups) are attached before the server is deployed " +
+			"or booted (422 security_group_not_attachable / max_security_groups_exceeded create nothing). Optional desktop " +
+			"(Beta) enables Virtual Desktop access at create time and needs a Windows image_id: the result then carries the " +
+			"desktop object, whose password (only when user is new) is the ONE-TIME portal password shown exactly once; the " +
+			"desktop setup stays asynchronous (poll user.instance.desktop.get) and a desktop setup failure never fails or " +
+			"rolls back the server create.",
 	}, createInstance)
 
 	Register(s, deps, Spec{
