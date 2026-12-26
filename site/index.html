@@ -709,17 +709,44 @@ curl https://mcp.example.com/healthz    <span class="tok-com"># &#8594; ok</span
 
       <!-- ============ COMPUTE ============ -->
       <div class="group" data-group-section="compute">
-        <div class="group-heading">Compute &amp; instances <span class="count">&#183; 8 families</span></div>
+        <div class="group-heading">Compute &amp; instances <span class="count">&#183; 10 families</span></div>
         <div class="grid">
 
           <article class="card" data-group="compute" data-search="user.instance instance vm virtual machine create list get delete deploy async">
             <div class="card-head"><code class="card-name">user.instance</code><span class="tag">user</span><span class="tag tag-ds">4 tools</span><span class="tag tag-new">ASYNC</span></div>
-            <p class="card-desc">Full VM lifecycle. <code class="mono">create</code> enqueues a deploy task and waits until the instance is <code class="mono">deployed</code>; <code class="mono">delete</code> is confirm-gated and waits until it is fully removed.</p>
+            <p class="card-desc">Full VM lifecycle. <code class="mono">create</code> enqueues a deploy task and waits until the instance is <code class="mono">deployed</code>; <code class="mono">delete</code> is confirm-gated and waits until it is fully removed. <code class="mono">create</code> also takes optional <code class="mono">security_group_ids</code> (at most 10 of the account's groups, attached before deploy/boot) and an optional <code class="mono">desktop</code> object (Beta) that enables Virtual Desktop access at create time and returns the one-time portal password once.</p>
             <details><summary>Tools</summary>
               <div class="code-wrap"><button class="copy">copy</button><pre><code>user.instance.create   <span class="tok-com"># async: waits for "deployed"</span>
 user.instance.list
 user.instance.get
 user.instance.delete   <span class="tok-com"># confirm-gated</span></code></pre></div>
+            </details>
+          </article>
+
+          <article class="card" data-group="compute" data-search="user.instance.desktop virtual desktop beta rdp windows clipboard session managed existing enable disable retry password set_user async">
+            <div class="card-head"><code class="card-name">user.instance.desktop</code><span class="tag">user</span><span class="tag tag-ds">8 tools</span><span class="tag tag-new">ASYNC</span><span class="tag tag-new">BETA</span></div>
+            <p class="card-desc">Virtual Desktop access (Beta) for one server. <code class="mono">enable</code>, <code class="mono">retry</code> and <code class="mono">set_user</code> wait until the setup settles (state <code class="mono">ready</code>; <code class="mono">attention</code> fails with the platform's notice); generated portal passwords are returned exactly once. <code class="mono">disable</code> and <code class="mono">end_session</code> are confirm-gated. Feature off: every call answers 404 with no hint.</p>
+            <details><summary>Tools</summary>
+              <div class="code-wrap"><button class="copy">copy</button><pre><code>user.instance.desktop.get
+user.instance.desktop.enable        <span class="tok-com"># async: waits for "ready"</span>
+user.instance.desktop.update        <span class="tok-com"># clipboard: both/in/out/off</span>
+user.instance.desktop.disable       <span class="tok-com"># confirm-gated</span>
+user.instance.desktop.retry         <span class="tok-com"># async; reset:true confirms a password reset</span>
+user.instance.desktop.end_session   <span class="tok-com"># confirm-gated</span>
+user.instance.desktop.password      <span class="tok-com"># one-time portal password</span>
+user.instance.desktop.set_user      <span class="tok-com"># one-time password when user:"new"</span></code></pre></div>
+            </details>
+          </article>
+
+          <article class="card" data-group="compute" data-search="user.desktop user.desktop_user desktop users list status delete password beta totp">
+            <div class="card-head"><code class="card-name">user.desktop_user</code><span class="tag">user</span><span class="tag tag-ds">5 tools</span><span class="tag tag-new">BETA</span></div>
+            <p class="card-desc">Virtual Desktop account surface (Beta): list the account's desktops (<code class="mono">user.desktop.list</code>, filters <code class="mono">search</code>/<code class="mono">state</code>/<code class="mono">desktop_user_id</code>/<code class="mono">project_id</code>) and its desktop users, set a user's status (disabling ends all their sessions and sign-ins), delete a user (confirm-gated; refused 409 while they still open desktops) and rotate a user's ONE-TIME portal password.</p>
+            <details><summary>Tools</summary>
+              <div class="code-wrap"><button class="copy">copy</button><pre><code>user.desktop.list
+user.desktop_user.list
+user.desktop_user.set_status
+user.desktop_user.delete    <span class="tok-com"># confirm-gated</span>
+user.desktop_user.password  <span class="tok-com"># one-time portal password</span></code></pre></div>
             </details>
           </article>
 
