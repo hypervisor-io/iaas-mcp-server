@@ -73,7 +73,7 @@ type UpdateMicrovmConnectorInput struct {
 	PlanID        string   `json:"plan_id,omitempty" jsonschema:"a plan available in location_id"`
 	ImageID       string   `json:"image_id,omitempty" jsonschema:"a ready image visible to the account"`
 	MaxConcurrent int      `json:"max_concurrent,omitempty" jsonschema:"maximum concurrent runners (1-20)"`
-	WarmCount     int      `json:"warm_count,omitempty" jsonschema:"runners kept warm and idle (0-5)"`
+	WarmCount     *int     `json:"warm_count,omitempty" jsonschema:"runners kept warm and idle (0-5)"`
 	Enabled       *bool    `json:"enabled,omitempty" jsonschema:"whether the connector is active; requires an existing or supplied plan and location"`
 }
 
@@ -226,8 +226,8 @@ func updateMicrovmConnector(ctx context.Context, cl *client.Client, in UpdateMic
 	if in.MaxConcurrent != 0 {
 		body["max_concurrent"] = in.MaxConcurrent
 	}
-	if in.WarmCount != 0 {
-		body["warm_count"] = in.WarmCount
+	if in.WarmCount != nil {
+		body["warm_count"] = *in.WarmCount
 	}
 	if in.Enabled != nil {
 		body["enabled"] = *in.Enabled
