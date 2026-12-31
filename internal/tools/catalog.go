@@ -80,7 +80,7 @@ func registerCatalogTools(s *mcp.Server, deps Deps) {
 		func(ctx context.Context, cl *client.Client, in PlanGroupsInput) (CatalogListResult, error) {
 			return catalogResult(cl.ListPlanGroups(ctx, in.LocationID))
 		})
-	Register(s, deps, Spec{Name: "user.catalog.plans", Description: "List instance plans in a location's plan group. The dedicated_cpu flag says whether the plan reserves whole CPU cores for new instances. A plan with a GPU carries a gpu object (count, vendor, vram_min_gb, mode, profile, label, available: whether a server in this location can currently take it); gpu is null for a plan without a GPU."},
+	Register(s, deps, Spec{Name: "user.catalog.plans", Description: "List instance plans in a location's plan group. The dedicated_cpu flag says whether the plan reserves whole CPU cores when an instance is created or switches to this plan. A plan with a GPU carries a gpu object (count, vendor, vram_min_gb, mode, profile, label, available: whether a server in this location can currently take it); gpu is null for a plan without a GPU."},
 		func(ctx context.Context, cl *client.Client, in PlansInput) (CatalogListResult, error) {
 			return catalogResult(cl.ListPlans(ctx, in.LocationID, in.PlanGroupID))
 		})
