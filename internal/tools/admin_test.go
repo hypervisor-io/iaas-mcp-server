@@ -2,11 +2,13 @@ package tools_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/hypervisor-io/iaas-mcp-server/internal/tools"
+	"github.com/hypervisor-io/terraform-provider-iaas/client"
 )
 
 // adminMock serves the admin API under /v1/... (the client prepends /v1 to
@@ -203,5 +205,23 @@ func TestAdmin_ChangeInstanceResources(t *testing.T) {
 	unmarshalResult(t, res, &item)
 	if item.Item["ram"] != float64(4096) || item.Item["sent"] != float64(1) || item.Item["pending_restart"] != true {
 		t.Errorf("result = %v", item.Item)
+	}
+}
+
+func TestMapError_InstanceRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		status       int
+		reason, want string
+	}{
+		{409, "reinstall_extra_disks", "let the user decide"},
+		{422, "hypervisor_max_vcpu", "fewer processors"},
+		{409, "cpu_instance_busy", "in a few minutes"},
+		{422, "cpu_plan_change_required", "then change the plan"},
+	} {
+		apiErr := &client.APIError{Status: tc.status, Reason: tc.reason, Message: "panel text"}
+		got := tools.MapError(apiErr)
+		if !strings.Contains(got.Error(), tc.want) || !strings.Contains(got.Error(), tc.reason) || !errors.Is(got, apiErr) {
+			t.Errorf("%s: %v", tc.reason, got)
+		}
 	}
 }

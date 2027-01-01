@@ -296,6 +296,9 @@ func MapError(err error) error {
 			}
 			return fmt.Errorf("refused (public_ip_operation_in_flight): a public address change is still being applied; nothing was changed, repeat the same call after %s: %w", wait, err)
 		}
+		if hint := instanceRefusalHint(apiErr.Reason); hint != "" {
+			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
+		}
 		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
 			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
 		}
@@ -312,6 +315,9 @@ func MapError(err error) error {
 			return fmt.Errorf("validation failed (invalid_hostname): the hostname must be a host name: letters, digits and hyphens, dots between parts, each part 1-63 characters without a hyphen at either end, 253 characters in all; an underscore or other character is refused. Nothing was deployed; correct it and repeat the call: %w", err)
 		case client.ReasonInvalidCloudConfig:
 			return fmt.Errorf("validation failed (invalid_cloud_config): cloudcfg must be cloud-init YAML (for example starting with #cloud-config), not a script; runcmd, bootcmd, write_files, packages, users and ssh_authorized_keys must be lists. The message names the key or line. Correct it and repeat the call: %w", err)
+		}
+		if hint := instanceRefusalHint(apiErr.Reason); hint != "" {
+			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
 		}
 		if hint := databaseRefusalHint(apiErr.Reason); hint != "" {
 			return fmt.Errorf("%s (%s): %w", hint, apiErr.Reason, err)
@@ -349,6 +355,22 @@ func MapError(err error) error {
 	default:
 		return err
 	}
+}
+
+// instanceRefusalHint says what to do about a typed refusal of a reinstall or of a
+// change to an instance's processors. Empty for any other reason.
+func instanceRefusalHint(reason string) string {
+	switch reason {
+	case "reinstall_extra_disks":
+		return "refused: the instance has additional disks or attached volumes and nothing was changed. Do NOT delete a disk on your own to get past this: deleting it erases its data. Show this to the user and let the user decide"
+	case "hypervisor_max_vcpu":
+		return "refused: the host cannot give the instance this many processors and nothing was changed; use fewer processors or another host"
+	case "cpu_instance_busy":
+		return "refused: an earlier processor change of this instance is not confirmed yet and nothing was changed; repeat the same call in a few minutes"
+	case "cpu_plan_change_required":
+		return "refused: this plan has dedicated processors and nothing was changed; assign the instance first without changing the plan, then change the plan"
+	}
+	return ""
 }
 
 // databaseRefusalHint says what to do about a typed refusal of a managed
