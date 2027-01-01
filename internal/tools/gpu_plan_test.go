@@ -2,6 +2,7 @@ package tools_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/hypervisor-io/iaas-mcp-server/internal/tools"
@@ -19,8 +20,8 @@ func gpuPlanMock() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /cloud-service/location/{id}/plan-group/{pg}/plans", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []any{
-			map[string]any{"id": "plan-gpu", "name": "gpu-1", "gpu_count": 1, "gpu": gpuLocation},
-			map[string]any{"id": "plan-plain", "name": "small-1", "gpu_count": 0, "gpu": nil},
+			map[string]any{"id": "plan-gpu", "name": "gpu-1", "dedicated_cpu": true, "gpu_count": 1, "gpu": gpuLocation},
+			map[string]any{"id": "plan-plain", "name": "small-1", "dedicated_cpu": false, "gpu_count": 0, "gpu": nil},
 		})
 	})
 	mux.HandleFunc("GET /kubernetes/search/plans", func(w http.ResponseWriter, r *http.Request) {
@@ -31,12 +32,12 @@ func gpuPlanMock() http.Handler {
 	})
 	mux.HandleFunc("GET /v1/instance/plans", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"current_page": 1, "last_page": 1, "data": []any{
-			map[string]any{"id": "plan-gpu", "name": "gpu-1", "gpu": gpuNoLocation},
-			map[string]any{"id": "plan-plain", "name": "small-1", "gpu": nil},
+			map[string]any{"id": "plan-gpu", "name": "gpu-1", "dedicated_cpu": true, "gpu": gpuNoLocation},
+			map[string]any{"id": "plan-plain", "name": "small-1", "dedicated_cpu": false, "gpu": nil},
 		}})
 	})
 	mux.HandleFunc("GET /v1/instance/plan/{id}", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "name": "gpu-1", "gpu": gpuNoLocation})
+		writeJSON(w, http.StatusOK, map[string]any{"id": r.PathValue("id"), "name": "gpu-1", "dedicated_cpu": true, "gpu": gpuNoLocation})
 	})
 	return mux
 }
@@ -62,6 +63,9 @@ func TestGPUPlan_PassesThroughOnPlanTools(t *testing.T) {
 
 	var plans tools.CatalogListResult
 	unmarshalResult(t, callTool(t, cs, "user.catalog.plans", map[string]any{"location_id": "loc-1", "plan_group_id": "pg-1"}), &plans)
+	if plans.Items[0]["dedicated_cpu"] != true || plans.Items[1]["dedicated_cpu"] != false {
+		t.Error("user catalog lost the dedicated CPU flag")
+	}
 	g := gpuOf(t, plans.Items[0])
 	if g["label"] != "1 × NVIDIA RTX A5000 · 24 GB" || g["available"] != true || g["vram_min_gb"] != float64(24) || g["vendor"] != "nvidia" {
 		t.Errorf("user.catalog.plans gpu = %v", g)
@@ -84,7 +88,29 @@ func TestGPUPlan_PassesThroughOnPlanTools(t *testing.T) {
 
 	var item tools.AdminItemResult
 	unmarshalResult(t, callTool(t, cs, "admin.instance_plan.get", map[string]any{"id": "plan-gpu"}), &item)
+	if list.Items[0]["dedicated_cpu"] != true || list.Items[1]["dedicated_cpu"] != false || item.Item["dedicated_cpu"] != true {
+		t.Error("admin catalog lost the dedicated CPU flag")
+	}
 	if gpuOf(t, item.Item)["mode"] != "passthrough" {
 		t.Errorf("admin.instance_plan.get gpu = %v", item.Item["gpu"])
+	}
+}
+
+func TestPlanToolsDescribeDedicatedCPU(t *testing.T) {
+	cs := connectSession(t, gpuPlanMock())
+	result, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"user.catalog.plans", "admin.instance_plan.list", "admin.instance_plan.get"} {
+		found := false
+		for _, tool := range result.Tools {
+			if tool.Name == name && strings.Contains(tool.Description, "dedicated_cpu") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s does not describe the dedicated_cpu flag", name)
+		}
 	}
 }
